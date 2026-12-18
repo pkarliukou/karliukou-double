@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """Байт-матрица семейств 2001 г.: проход-2 vs эталон, tm_interp, проход-1.
 
 Использование (из корня стенда):

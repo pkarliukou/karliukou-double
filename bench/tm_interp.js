@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Pavel Karliukou
 // tm_interp.js — универсальный интерпретатор машины Тьюринга (ОДИН слой), V8/JIT.
 // © Корлюков Павел Николаевич (Pavel Karliukou), 2026.
 // Использование: node tm_interp.js input.xml > output.xml

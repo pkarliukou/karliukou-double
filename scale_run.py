@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """
 scale_run.py — воспроизведение масштабирования «час → секунда»
 (статья Karliukou&Nemytykh 2002, раздел 3.5.2).

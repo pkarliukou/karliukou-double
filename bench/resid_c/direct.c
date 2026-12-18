@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 Pavel Karliukou */
 /* direct.c — прямой код (потолок задачи): n P -> 2n Q, замкнутая форма.
  * © Корлюков Павел Николаевич (Pavel Karliukou), 2026.
  * Сборка: gcc -O2 -o direct direct.c

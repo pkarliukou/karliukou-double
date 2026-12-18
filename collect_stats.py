@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """
 collect_stats.py — сводка замеров демонстрации double interpretation
 (демо А.В. Корлюкова demo_scp4xslt, 26.12.2001) против эталона 2001 года.

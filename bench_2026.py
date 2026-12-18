@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """
 bench_2026.py — bake-off: модель дяди против рыночных решений на одной задаче.
 © Корлюков Павел Николаевич (Pavel Karliukou), 2026.

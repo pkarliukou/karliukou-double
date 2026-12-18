@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """
 walltime_2026.py — реалистичные замеры wall-clock на современном железе (2026).
 © Корлюков Павел Николаевич (Pavel Karliukou).

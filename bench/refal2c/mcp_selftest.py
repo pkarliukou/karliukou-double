@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """
 mcp_selftest.py — полный сеанс MCP-клиента «как у GitHub Copilot».
 © Корлюков Павел Николаевич (Pavel Karliukou), 2026.

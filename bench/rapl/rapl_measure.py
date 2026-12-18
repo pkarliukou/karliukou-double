@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """
 rapl_measure.py — замер энергии команды через RAPL (Intel/AMD).
 © Корлюков Павел Николаевич (Pavel Karliukou), 2026.

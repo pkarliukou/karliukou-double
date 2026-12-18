@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """
 mcp_server.py — MCP-сервер (stdio, JSON-RPC 2.0) для стенда refal2c.
 © Корлюков Павел Николаевич (Pavel Karliukou), 2026.

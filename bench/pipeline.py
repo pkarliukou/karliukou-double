@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 """Стенд специализации агентной цепочки П4/П5 под семейство задач (D-волна).
 
 Одна команда = полный конвейер агентного контура (generate → build → verify →

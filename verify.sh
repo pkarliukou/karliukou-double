@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 # verify.sh — итоговая проверка воспроизведения работы дяди.
 # Exit 0 = всё совпало с эталоном 2001 года и таблицами статьи.
 set -e

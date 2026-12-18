@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Pavel Karliukou
 // tm_interp_bench.js — ТЁПЛЫЕ замеры TM-интерпретатора (V8) в одном процессе.
 // Логика идентична tm_interp.js; каждая итерация = полная обработка файла.
 // Использование: node tm_interp_bench.js input.xml reps -> JSON {warm_s, all}

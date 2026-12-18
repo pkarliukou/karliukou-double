@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Pavel Karliukou
 # hour_run.sh — прямой замер «час → секунда»: двойная интерпретация TMDoublePQ
 # на больших лентах (n = 128..1024 P). Результаты пишутся по мере готовности.
 cd /home/user/karliukou_double
