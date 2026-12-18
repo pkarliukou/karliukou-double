@@ -40,6 +40,8 @@
 - `result/TMDoublePQ/` — остатки SCP4 (`r_TMDoublePQ*.ref`)
 - документы: `BAKEOFF.md` (сравнение с рынком + энергоколонка),
   `REALISTIC_FIGURES.md` (честные цифры), `SPEEDUP_3600.md` («час→секунда»),
+  `VERIFICATION.md` (протокол независимого подтверждения: Tier A ~5 мин,
+  Tier B — полная пересборка тулчейна ~40 мин),
   `AGENTS.md` (инструменты агентов, Copilot/MCP),
   `RELATED_WORKS_2000_2005.md`
   (бизнес- и outreach-документы — в приватном репозитории, по запросу)
