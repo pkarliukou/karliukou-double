@@ -1,0 +1,159 @@
+***************************************************************************
+* This file was created at Thu Dec 17 04:08:10 2026
+* Here is a residual program of the last supercompilation by the SCP4.
+* A task from Gmst.mst was supercompiled.
+* The residual program is in Refal5.
+* You have to change the parametrs of the calls of Gmst with data,
+*          as well as to choose a call to run.
+* Please, be carefull: 
+*         a) the order of the parametrs can be incorrect;
+***************************************************************************
+
+/*
+$ENTRY Go {
+ = <Prout <Gmst1 e.1 >> ;
+}
+*/
+
+* InputFormat: <Gmst1 e.1 >
+Gmst1 {
+ ((Symbol ) s.110 ) ((RightTape ) e.104 ) e.1  = <F1160 (e.104 ) (B ) (B 
+) (((N ))) s.110 > ;
+}
+
+* InputFormat: <F1288 (e.555 ) (e.621 ) s.624 >
+F1288 {
+ (((N ) e.625 )) (((N ) e.630 )) Q  = ((tm ) ((LeftTape ) ((Nod ) ((Cell 
+                                               ) B ) ((Nod ) ((Cell ) Q 
+) ((Nod ) ((Cell ) Q ) ((Nod ) ((Cell ) Q ) ((Nod ) ((Cell ) Q ) ((Nod )
+                                                ((Cell ) B ) ((Nod ) ((N 
+)))))))))) ((Symbol ) B ) ((RightTape ) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell 
+                                          ) B ) ((Nod ) ((N ))))))) ;
+ (((N ) e.625 )) (((Cell ) s.645 ) ((Nod ) ((s.666 ) e.664 ) e.633 )) Q 
+ , <S1 (e.633 ) (e.664 ) s.666 >:e.661 (e.662 )  = <F1160 (((Nod ) ((Cell 
+) e.661 ) ((Nod ) e.662 ))) (Q ) (Q ) (((Cell ) Q ) ((Nod ) ((Cell ) Q )
+                                        ((Nod ) ((Cell ) B ) ((Nod ) ((N 
+                                         )))))) s.645 > ;
+ (((Cell ) s.667 ) ((Nod ) e.628 )) (e.621 ) Q  = <F1288 (e.628 ) (((Cell 
+) Q ) ((Nod ) e.621 )) s.667 > ;
+ (((s.695 ) e.693 ) e.555 ) (((N ) e.669 )) B  , <S2 (e.555 ) (e.693 ) s.695 
+>:e.688 (e.689 )  = ((tm ) ((LeftTape ) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell 
+                                           ) Q ) ((Nod ) ((Cell ) Q ) ((
+Nod ) ((Cell ) Q ) ((Nod ) ((Cell ) e.688 ) ((Nod ) e.689 ))))))) ((Symbol 
+) B ) ((RightTape ) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) B ) ((Nod ) ((
+                                            N ))))))) ;
+ (((s.717 ) e.715 ) e.555 ) (((Cell ) s.696 ) ((Nod ) ((s.730 ) e.728 ) 
+                                                e.672 )) B  , <S3 (e.555 
+) (e.715 ) s.717 >:e.709 (e.710 )  = <C12 (e.672 ) s.696 (e.709 ) (e.710 
+                                      ) (e.728 ) s.730 > ;
+}
+
+* InputFormat: <F1160 (e.552 ) (e.553 ) (e.554 ) (e.555 ) s.556 >
+F1160 {
+ (((Nod ) ((s.561 ) e.559 ) e.557 )) (e.553 ) (e.554 ) (e.555 ) B  = <O11 
+(e.553 ) (e.554 ) (e.555 ) (e.557 ) s.561 <S5 (e.557 ) (e.559 ) s.561 >>
+ ;
+ (((Nod ) ((Cell ) s.596 ) ((Nod ) ((s.615 ) e.613 ) e.611 ))) (e.553 ) 
+(e.554 ) (e.555 ) Q  , <S9 (e.611 ) (e.613 ) s.615 >:e.608 (e.609 )  = <F1160 
+(((Nod ) ((Cell ) e.608 ) ((Nod ) e.609 ))) (Q ) (e.553 ) (((Cell ) e.554 
+) ((Nod ) e.555 )) s.596 > ;
+ (((Nod ) e.621 ) e.552 ) (Q ) (s.624 ) (e.555 ) P  = <F1288 (e.555 ) (e.621 
+) s.624 > ;
+ (((Nod ) ((N ) e.731 )) e.552 ) (B ) (e.554 ) (e.555 ) P  = ((tm ) ((LeftTape 
+) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) Q ) ((Nod ) ((Cell ) Q ) ((Nod )
+                                                ((Cell ) e.554 ) ((Nod )
+ e.555 )))))) ((Symbol ) B ) ((RightTape ) ((Nod ) ((Cell ) B ) ((Nod ) 
+                                             ((Cell ) B ) ((Nod ) ((N ))
+))))) ;
+ (((Nod ) ((Cell ) s.744 ) ((Nod ) ((s.763 ) e.761 ) e.734 )) e.552 ) (B 
+) (e.554 ) (e.555 ) P  , <S10 (e.734 ) (e.761 ) s.763 >:e.758 (e.759 )  
+= <F1160 (((Nod ) ((Cell ) e.758 ) ((Nod ) e.759 ))) (Q ) (Q ) (((Cell )
+    e.554 ) ((Nod ) e.555 )) s.744 > ;
+}
+
+* InputFormat: <C12 (e.672 ) s.696 (e.709 ) (e.710 ) (e.728 ) s.730 >
+C12 {
+ (e.672 ) s.696 (e.709 ) (e.710 ) (e.728 ) s.730  , <S4 (e.672 ) (e.728 
+) s.730 >:e.725 (e.726 )  = <F1160 (((Nod ) ((Cell ) e.725 ) ((Nod ) e.726 
+                                       ))) (Q ) (Q ) (((Cell ) Q ) ((Nod 
+) ((Cell ) e.709 ) ((Nod ) e.710 ))) s.696 > ;
+}
+
+* InputFormat: <O11 (e.553 ) (e.554 ) (e.555 ) (e.557 ) s.561 e.568 >
+O11 {
+ (e.553 ) (e.554 ) (e.555 ) () N e.568  = <S6 (e.553 ) (e.554 ) (e.555 )
+                                            e.568 > ;
+ (e.553 ) (e.554 ) (e.555 ) (((Nod ) ((N ) e.575 ))) Cell e.568  = <S7 (
+e.553 ) (e.554 ) (e.555 ) e.568 > ;
+ (e.553 ) (e.554 ) (e.555 ) (((Nod ) ((Cell ) e.575 ) ((Nod ) e.578 ))) 
+Cell e.568  = <S8 (e.553 ) (e.554 ) (e.555 ) (e.568 ) (e.575 ) e.578 > ;
+}
+
+* InputFormat: <S10 (e.734 ) (e.751 ) s.753 >
+S10 {
+ () (e.751 ) N  = B (((Cell ) B ) ((Nod ) ((N )))) ;
+ (((Nod ) e.754 )) (e.751 ) Cell  = e.751 (e.754 ) ;
+}
+
+* InputFormat: <S9 (e.599 ) (e.601 ) s.603 >
+S9 {
+ () (e.601 ) N  = B (((Cell ) B ) ((Nod ) ((N )))) ;
+ (((Nod ) e.604 )) (e.601 ) Cell  = e.601 (e.604 ) ;
+}
+
+* InputFormat: <S8 (e.553 ) (e.554 ) (e.555 ) (e.568 ) (e.575 ) e.578 >
+S8 {
+ (e.553 ) (e.554 ) (e.555 ) (e.568 ) (e.575 ) e.578  = ((tm ) ((LeftTape 
+) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) e.553 ) ((Nod ) ((Cell ) e.554 )
+    ((Nod ) e.555 ))))) ((Symbol ) e.568 ) ((RightTape ) ((Nod ) ((Cell 
+                                            ) e.575 ) ((Nod ) e.578 ))))
+ ;
+}
+
+* InputFormat: <S7 (e.553 ) (e.554 ) (e.555 ) e.568 >
+S7 {
+ (e.553 ) (e.554 ) (e.555 ) e.568  = ((tm ) ((LeftTape ) ((Nod ) ((Cell 
+                                              ) B ) ((Nod ) ((Cell ) e.553 
+) ((Nod ) ((Cell ) e.554 ) ((Nod ) e.555 ))))) ((Symbol ) e.568 ) ((RightTape 
+) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) B ) ((Nod ) ((N ))))))) ;
+}
+
+* InputFormat: <S6 (e.553 ) (e.554 ) (e.555 ) e.568 >
+S6 {
+ (e.553 ) (e.554 ) (e.555 ) e.568  = ((tm ) ((LeftTape ) ((Nod ) ((Cell 
+                                              ) B ) ((Nod ) ((Cell ) e.553 
+) ((Nod ) ((Cell ) e.554 ) ((Nod ) e.555 ))))) ((Symbol ) e.568 ) ((RightTape 
+) ((Nod )))) ;
+}
+
+* InputFormat: <S5 (e.557 ) (e.559 ) s.561 >
+S5 {
+ () (e.559 ) N  = ;
+ (e.557 ) (s.567 ) Cell  = s.567 ;
+}
+
+* InputFormat: <S4 (e.672 ) (e.718 ) s.720 >
+S4 {
+ () (e.718 ) N  = B (((Cell ) B ) ((Nod ) ((N )))) ;
+ (((Nod ) e.721 )) (e.718 ) Cell  = e.718 (e.721 ) ;
+}
+
+* InputFormat: <S3 (e.555 ) (e.702 ) s.704 >
+S3 {
+ () (e.702 ) N  = B (((Cell ) B ) ((Nod ) ((N )))) ;
+ (((Nod ) e.705 )) (e.702 ) Cell  = e.702 (e.705 ) ;
+}
+
+* InputFormat: <S2 (e.555 ) (e.681 ) s.683 >
+S2 {
+ () (e.681 ) N  = B (((Cell ) B ) ((Nod ) ((N )))) ;
+ (((Nod ) e.684 )) (e.681 ) Cell  = e.681 (e.684 ) ;
+}
+
+* InputFormat: <S1 (e.633 ) (e.654 ) s.656 >
+S1 {
+ () (e.654 ) N  = B (((Cell ) B ) ((Nod ) ((N )))) ;
+ (((Nod ) e.657 )) (e.654 ) Cell  = e.654 (e.657 ) ;
+}
+
+****************************** The End ************************************

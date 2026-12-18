@@ -1,0 +1,41 @@
+<!--=======================================================================-->
+<!--  TMg4.xml (generated: 4 Ps on the tape)              -->
+<!--  Input for TM.xsl / TMDoublePQ.xsl (see Karliukou&Nemytykh). -->
+<!--=======================================================================-->
+
+
+<!DOCTYPE Go SYSTEM "TM.dtd">
+
+<Go>
+
+<Instruction CurrState="start"    CurrSymb="B" NextSymb="B" NextState="stop"     Movement="right">
+<Instruction CurrState="start"    CurrSymb="Q" NextSymb="Q" NextState="start"    Movement="right">
+<Instruction CurrState="start"    CurrSymb="P" NextSymb="Q" NextState="moveleft" Movement="left" >
+<Instruction CurrState="moveleft" CurrSymb="Q" NextSymb="Q" NextState="moveleft" Movement="left" >
+<Instruction CurrState="moveleft" CurrSymb="B" NextSymb="Q" NextState="start"    Movement="right">
+</Instruction>
+</Instruction>
+</Instruction>
+</Instruction>
+</Instruction>
+
+<State>start</State>
+
+<LeftTape>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell>
+</Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod>
+</LeftTape>
+
+<Symbol>P</Symbol>
+
+<RightTape>
+<Nod><Cell>P</Cell><Nod><Cell>P</Cell><Nod><Cell>P</Cell>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+</Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod>
+</RightTape>
+
+</Go>

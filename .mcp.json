@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "karliukou-refal2c": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["bench/refal2c/mcp_server.py"],
+      "tools": ["*"]
+    }
+  }
+}

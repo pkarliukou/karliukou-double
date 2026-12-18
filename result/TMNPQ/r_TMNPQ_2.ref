@@ -1,0 +1,90 @@
+***************************************************************************
+* This file was created at Thu Dec 17 04:07:44 2026
+* Here is a residual program of the last supercompilation by the SCP4.
+* A task from Gmst.mst was supercompiled.
+* The residual program is in Refal5.
+* You have to change the parametrs of the calls of Gmst with data,
+*          as well as to choose a call to run.
+* Please, be carefull: 
+*         a) the order of the parametrs can be incorrect;
+***************************************************************************
+
+/*
+$ENTRY Go {
+ = <Prout <Gmst1 e.1 >> ;
+}
+*/
+
+* InputFormat: <Gmst1 e.1 >
+Gmst1 {
+ ((Symbol ) s.110 ) ((RightTape ) e.104 ) e.1  = <F189 (e.104 ) (B ) (B 
+) N () () s.110 > ;
+}
+
+* InputFormat: <F189 (e.244 ) (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) s.250 
+*>
+F189 {
+ (((Nod ) ((s.255 ) e.253 ) e.251 )) (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 
+) B  = <O6 (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) (e.251 ) s.255 <S1 
+        (e.251 ) (e.253 ) s.255 >> ;
+ (((Nod ) ((Cell ) s.290 ) ((Nod ) ((s.309 ) e.307 ) e.305 ))) (e.245 ) 
+(e.246 ) s.247 (e.248 ) (e.249 ) P  , <S5 (e.305 ) (e.307 ) s.309 >:e.302 
+(e.303 )  = <F189 (((Nod ) ((Cell ) e.302 ) ((Nod ) e.303 ))) (Q ) (e.245 
+             ) Cell (e.246 ) (((Nod ) ((s.247 ) e.248 ) e.249 )) s.290 >
+ ;
+}
+
+* InputFormat: <O6 (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) (e.251 ) s.255 
+*e.262 >
+O6 {
+ (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) () N e.262  = <S2 (e.245 ) (e.246 
+) s.247 (e.248 ) (e.249 ) e.262 > ;
+ (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) (((Nod ) ((N ) e.269 ))) Cell 
+e.262  = <S3 (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) e.262 > ;
+ (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) (((Nod ) ((Cell ) e.269 ) ((Nod 
+                                              ) e.272 ))) Cell e.262  = 
+<S4 (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) (e.262 ) (e.269 ) e.272 > 
+;
+}
+
+* InputFormat: <S5 (e.293 ) (e.295 ) s.297 >
+S5 {
+ () (e.295 ) N  = B (((Cell ) B ) ((Nod ) ((N )))) ;
+ (((Nod ) e.298 )) (e.295 ) Cell  = e.295 (e.298 ) ;
+}
+
+* InputFormat: <S4 (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) (e.262 ) (e.269 
+*) e.272 >
+S4 {
+ (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) (e.262 ) (e.269 ) e.272  = ((
+tm ) ((LeftTape ) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) e.245 ) ((Nod ) 
+                                          ((Cell ) e.246 ) ((Nod ) ((s.247 
+) e.248 ) e.249 ))))) ((Symbol ) e.262 ) ((RightTape ) ((Nod ) ((Cell ) 
+                                          e.269 ) ((Nod ) e.272 )))) ;
+}
+
+* InputFormat: <S3 (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) e.262 >
+S3 {
+ (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) e.262  = ((tm ) ((LeftTape ) 
+((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) e.245 ) ((Nod ) ((Cell ) e.246 ) (
+                                                 (Nod ) ((s.247 ) e.248 
+) e.249 ))))) ((Symbol ) e.262 ) ((RightTape ) ((Nod ) ((Cell ) B ) ((Nod 
+                                                 ) ((Cell ) B ) ((Nod ) 
+((N ))))))) ;
+}
+
+* InputFormat: <S2 (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) e.262 >
+S2 {
+ (e.245 ) (e.246 ) s.247 (e.248 ) (e.249 ) e.262  = ((tm ) ((LeftTape ) 
+((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) e.245 ) ((Nod ) ((Cell ) e.246 ) (
+                                                 (Nod ) ((s.247 ) e.248 
+) e.249 ))))) ((Symbol ) e.262 ) ((RightTape ) ((Nod )))) ;
+}
+
+* InputFormat: <S1 (e.251 ) (e.253 ) s.255 >
+S1 {
+ () (e.253 ) N  = ;
+ (e.251 ) (s.261 ) Cell  = s.261 ;
+}
+
+****************************** The End ************************************

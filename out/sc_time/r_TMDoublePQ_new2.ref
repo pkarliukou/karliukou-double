@@ -1,0 +1,56 @@
+***************************************************************************
+* This file was created at Thu Dec 17 05:17:11 2026
+* Here is a residual program of the last supercompilation by the SCP4.
+* A task from Gmst.mst was supercompiled.
+* The residual program is in Refal5.
+* You have to change the parametrs of the calls of Gmst with data,
+*          as well as to choose a call to run.
+* Please, be carefull: 
+*         a) the order of the parametrs can be incorrect;
+***************************************************************************
+
+/*
+$ENTRY Go {
+ = <Prout <Gmst1 e.1 >> ;
+}
+*/
+
+* InputFormat: <Gmst1 e.1 >
+Gmst1 {
+ ((Instruction e.102 ) e.101 ) ((State ) e.104 ) ((LeftTape ) e.106 ) ((
+Symbol ) s.112 ) ((RightTape ) e.110 ) e.1  = <F16 (e.106 ) (e.110 ) s.112 
+                                               > ;
+}
+
+* InputFormat: <F69 (e.106 ) e.110 >
+F69 {
+ (((Nod ) ((Cell ) Q ) ((Nod ) e.171 ) e.166 ) e.106 ) ((Nod ) e.164 ) e.110 
+ = <F69 (((Nod ) e.171 )) ((Nod ) ((Cell ) Q ) ((Nod ) e.164 ))> ;
+ (((Nod ) ((Cell ) B ) ((Nod ) e.176 ) e.166 ) e.106 ) ((Nod ) ((Cell ) 
+s.180 )) e.110  = <F16 (((Nod ) ((Cell ) Q ) ((Nod ) ((Cell ) Q ) ((Nod 
+                                                 ) e.176 )))) () s.180 >
+ ;
+ (((Nod ) ((Cell ) B ) ((Nod ) e.176 ) e.166 ) e.106 ) ((Nod ) ((Cell ) 
+s.180 ) ((Nod ) e.184 ) e.164 ) e.110  = <F16 (((Nod ) ((Cell ) Q ) ((Nod 
+) ((Cell ) Q ) ((Nod ) e.176 )))) (((Nod ) e.184 )) s.180 > ;
+}
+
+* InputFormat: <F16 (e.106 ) (e.110 ) s.112 >
+F16 {
+ (((Nod ) e.115 ) e.106 ) (((Nod ) ((Cell ) s.119 ))) B  = ((tm ) ((LeftTape 
+) ((Nod ) ((Cell ) B ) ((Nod ) e.115 ))) ((Symbol ) s.119 ) ((RightTape 
+))) ;
+ (((Nod ) e.115 ) e.106 ) (((Nod ) ((Cell ) s.119 ) ((Nod ) e.129 ) e.113 
+                             ) e.110 ) B  = ((tm ) ((LeftTape ) ((Nod ) 
+                                             ((Cell ) B ) ((Nod ) e.115 
+))) ((Symbol ) s.119 ) ((RightTape ) ((Nod ) e.129 ))) ;
+ (((Nod ) e.137 ) e.106 ) (((Nod ) ((Cell ) s.141 ))) Q  = <F16 (((Nod )
+ ((Cell ) Q ) ((Nod ) e.137 ))) () s.141 > ;
+ (((Nod ) e.137 ) e.106 ) (((Nod ) ((Cell ) s.141 ) ((Nod ) e.151 ) e.135 
+                             ) e.110 ) Q  = <F16 (((Nod ) ((Cell ) Q ) (
+                                             (Nod ) e.137 ))) (((Nod ) e.151 
+)) s.141 > ;
+ (e.106 ) (e.110 ) P  = <F69 (e.106 ) e.110 > ;
+}
+
+****************************** The End ************************************

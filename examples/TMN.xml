@@ -1,0 +1,20 @@
+<!--=======================================================================-->
+<!--  TMN.xml                                                              -->
+<!--  The input tape to the programs TMNPQ.xsl and TMNDoublePQ.xsl.        -->                               -->
+<!--=======================================================================-->
+
+<!DOCTYPE Go SYSTEM "TMN.dtd">
+
+<Go>
+
+<Symbol>P</Symbol>
+
+<RightTape>
+<Nod><Cell>P</Cell><Nod><Cell>P</Cell><Nod><Cell>P</Cell>
+<Nod><Cell>P</Cell><Nod><Cell>P</Cell><Nod><Cell>P</Cell>
+<Nod><Cell>P</Cell>
+<Nod><N/></Nod>
+</Nod></Nod></Nod></Nod></Nod></Nod></Nod>
+</RightTape>
+
+</Go>

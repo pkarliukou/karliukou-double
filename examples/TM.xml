@@ -1,0 +1,52 @@
+<!--=======================================================================-->
+<!--  TM.xml                                                               -->
+<!--  The interpreter of the Turing machine                                -->
+<!--=======================================================================-->
+<!-- The input data for the programs TM.xsl , TMPQ.xsl and TMDoublePQ.xsl  -->
+<!--=======================================================================-->
+<!-- Example of the program for the Turing machine.                        -->
+<!-- The program replaces an array of the characters P with another array, -->
+<!-- where each of the Ps was changed with two Qs (one per cell).          -->
+<!-- If, for instance, in the beginning of the TM's job there are exactly  -->
+<!-- ten of the characters P on the tape (followed one by another) and     -->
+<!-- the pointer indicates to the first of them, then, when the machine    -->
+<!-- will stop, the tape will contain twenty Qs followed one by another.   -->
+<!--=======================================================================-->
+
+
+<!DOCTYPE Go SYSTEM "TM.dtd">
+
+<Go>
+
+<Instruction CurrState="start"    CurrSymb="B" NextSymb="B" NextState="stop"     Movement="right">
+<Instruction CurrState="start"    CurrSymb="Q" NextSymb="Q" NextState="start"    Movement="right">
+<Instruction CurrState="start"    CurrSymb="P" NextSymb="Q" NextState="moveleft" Movement="left" >
+<Instruction CurrState="moveleft" CurrSymb="Q" NextSymb="Q" NextState="moveleft" Movement="left" >
+<Instruction CurrState="moveleft" CurrSymb="B" NextSymb="Q" NextState="start"    Movement="right">
+</Instruction>
+</Instruction>
+</Instruction>
+</Instruction>
+</Instruction>
+
+<State>start</State>
+
+<LeftTape>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell>
+</Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod>
+</LeftTape>
+
+<Symbol>P</Symbol>
+
+<RightTape>
+<Nod><Cell>P</Cell><Nod><Cell>P</Cell><Nod><Cell>P</Cell>
+<Nod><Cell>P</Cell><Nod><Cell>P</Cell><Nod><Cell>P</Cell>
+<Nod><Cell>P</Cell><Nod><Cell>B</Cell><Nod><Cell>B</Cell>
+<Nod><Cell>B</Cell>
+</Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod></Nod>
+</RightTape>
+
+</Go>

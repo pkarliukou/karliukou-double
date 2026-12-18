@@ -1,0 +1,304 @@
+{
+ "python direct": {
+  "16": {
+   "warm_s": 1e-05,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "32": {
+   "warm_s": 1e-05,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "64": {
+   "warm_s": 2e-05,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "256": {
+   "warm_s": 8e-05,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "1024": {
+   "warm_s": 0.00024,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "2048": {
+   "warm_s": 0.00049,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  }
+ },
+ "python interp": {
+  "16": {
+   "warm_s": 0.00044,
+   "cold_s": 0.0266,
+   "out_ok": true,
+   "note": ""
+  },
+  "32": {
+   "warm_s": 0.00063,
+   "cold_s": 0.0321,
+   "out_ok": true,
+   "note": ""
+  },
+  "64": {
+   "warm_s": 0.00156,
+   "cold_s": 0.0268,
+   "out_ok": true,
+   "note": ""
+  },
+  "256": {
+   "warm_s": 0.01875,
+   "cold_s": 0.0511,
+   "out_ok": true,
+   "note": ""
+  },
+  "1024": {
+   "warm_s": 0.3034,
+   "cold_s": 0.3391,
+   "out_ok": true,
+   "note": ""
+  },
+  "2048": {
+   "warm_s": 1.19553,
+   "cold_s": 0.9628,
+   "out_ok": true,
+   "note": ""
+  }
+ },
+ "node/V8 interp": {
+  "16": {
+   "warm_s": 0.00013,
+   "cold_s": 0.0359,
+   "out_ok": true,
+   "note": ""
+  },
+  "32": {
+   "warm_s": 0.00072,
+   "cold_s": 0.0248,
+   "out_ok": true,
+   "note": ""
+  },
+  "64": {
+   "warm_s": 0.00053,
+   "cold_s": 0.0347,
+   "out_ok": true,
+   "note": ""
+  },
+  "256": {
+   "warm_s": 0.00647,
+   "cold_s": 0.0341,
+   "out_ok": true,
+   "note": ""
+  },
+  "1024": {
+   "warm_s": 0.08349,
+   "cold_s": 0.108,
+   "out_ok": true,
+   "note": ""
+  }
+ },
+ "libxslt interp (TMDoublePQ)": {
+  "16": {
+   "warm_s": 0.03186,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "32": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "ENGINE ERROR: TMS"
+  },
+  "64": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "ENGINE ERROR: TMS"
+  },
+  "256": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "ENGINE ERROR: TMS"
+  }
+ },
+ "libxslt direct": {
+  "16": {
+   "warm_s": 9e-05,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "32": {
+   "warm_s": 0.00014,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "64": {
+   "warm_s": 0.00024,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "256": {
+   "warm_s": 0.00083,
+   "cold_s": null,
+   "out_ok": true,
+   "note": ""
+  },
+  "1024": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "ENGINE ERROR: count"
+  },
+  "2048": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "PARSE ERROR: Excessive depth in document: 2048, use XML_PARSE_H"
+  }
+ },
+ "saxon interp (TMDoublePQ)": {
+  "16": {
+   "warm_s": 0.16282,
+   "cold_s": null,
+   "out_ok": true,
+   "note": "compile=0.02s"
+  },
+  "32": {
+   "warm_s": 0.96319,
+   "cold_s": null,
+   "out_ok": true,
+   "note": "compile=0.02s"
+  },
+  "64": {
+   "warm_s": 6.7429,
+   "cold_s": null,
+   "out_ok": true,
+   "note": "compile=0.02s"
+  }
+ },
+ "saxon direct": {
+  "16": {
+   "warm_s": 0.00015,
+   "cold_s": null,
+   "out_ok": true,
+   "note": "compile=0.00s"
+  },
+  "32": {
+   "warm_s": 0.00026,
+   "cold_s": null,
+   "out_ok": true,
+   "note": "compile=0.00s"
+  },
+  "64": {
+   "warm_s": 0.00042,
+   "cold_s": null,
+   "out_ok": true,
+   "note": "compile=0.00s"
+  },
+  "256": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "ENGINE ERROR:  SXXP0003   Error reported by XML parser: JAXP00010006: The "
+  },
+  "1024": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "ENGINE ERROR:  SXXP0003   Error reported by XML parser: JAXP00010006: The "
+  },
+  "2048": {
+   "warm_s": null,
+   "cold_s": null,
+   "out_ok": false,
+   "note": "ENGINE ERROR:  SXXP0003   Error reported by XML parser: JAXP00010006: The "
+  }
+ },
+ "refgo double interp (2 \u0441\u043b\u043e\u044f)": {
+  "16": {
+   "warm_s": null,
+   "cold_s": 0.5642,
+   "out_ok": true,
+   "note": ""
+  },
+  "32": {
+   "warm_s": null,
+   "cold_s": 2.5125,
+   "out_ok": true,
+   "note": ""
+  },
+  "64": {
+   "warm_s": null,
+   "cold_s": 13.7189,
+   "out_ok": true,
+   "note": ""
+  }
+ },
+ "refgo residual SCP4 x1": {
+  "16": {
+   "warm_s": null,
+   "cold_s": 0.0236,
+   "out_ok": true,
+   "note": ""
+  },
+  "64": {
+   "warm_s": null,
+   "cold_s": 0.6287,
+   "out_ok": true,
+   "note": ""
+  }
+ },
+ "refgo residual SCP4 x2": {
+  "2": {
+   "warm_s": null,
+   "cold_s": 0.0074,
+   "out_ok": true,
+   "note": ""
+  },
+  "16": {
+   "warm_s": null,
+   "cold_s": 0.0097,
+   "out_ok": true,
+   "note": ""
+  },
+  "64": {
+   "warm_s": null,
+   "cold_s": 0.0129,
+   "out_ok": true,
+   "note": ""
+  },
+  "256": {
+   "warm_s": null,
+   "cold_s": 0.0709,
+   "out_ok": true,
+   "note": ""
+  },
+  "1024": {
+   "warm_s": null,
+   "cold_s": 0.8599,
+   "out_ok": true,
+   "note": ""
+  },
+  "2048": {
+   "warm_s": null,
+   "cold_s": 4.5446,
+   "out_ok": true,
+   "note": ""
+  }
+ }
+}

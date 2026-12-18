@@ -1,0 +1,21 @@
+<!--===============================================-->
+<!-- TM.dtd                                        -->
+<!-- The interpreter of the Turing machine.        -->
+<!-- The description of the domains of the programs--> 
+<!-- TM.xsl , TMPQ.xsl and TMDoublePQ.xsl          -->
+<!--===============================================-->
+
+<!ELEMENT Go (Instruction, State, LeftTape, Symbol, RightTape)>
+<!ELEMENT LeftTape  (Nod) >
+<!ELEMENT RightTape (Nod) >
+<!ELEMENT Nod ((Cell, Nod) | Cell) >
+<!ELEMENT Symbol    (#PCDATA) >
+<!ELEMENT Cell      (#PCDATA) >
+<!ELEMENT State (#PCDATA) >
+<!ELEMENT Instruction (Instruction | EMPTY) >
+<!ATTLIST Instruction
+                       CurrState CDATA #IMPLIED
+                       CurrSymb  CDATA #IMPLIED 
+                       NextSymb  CDATA #IMPLIED
+                       NextState CDATA #IMPLIED
+                       Movement  CDATA #IMPLIED >

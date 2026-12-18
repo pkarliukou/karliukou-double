@@ -1,0 +1,10 @@
+start Thu Dec 17 04:24:24 UTC 2026
+n=128 try -l4096 Thu Dec 17 04:24:24 UTC 2026
+n=128 mem=4096 wall_s=13 steps= Thu Dec 17 04:24:37 UTC 2026
+n=256 try -l4096 Thu Dec 17 04:24:37 UTC 2026
+n=256 mem=4096 wall_s=11 steps= Thu Dec 17 04:24:48 UTC 2026
+n=512 try -l4096 Thu Dec 17 04:24:48 UTC 2026
+n=512 mem=4096 wall_s=9 steps= Thu Dec 17 04:24:57 UTC 2026
+n=1024 try -l4096 Thu Dec 17 04:24:57 UTC 2026
+n=1024 mem=4096 wall_s=11 steps= Thu Dec 17 04:25:08 UTC 2026
+finish Thu Dec 17 04:25:08 UTC 2026

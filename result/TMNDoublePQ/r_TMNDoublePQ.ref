@@ -1,0 +1,325 @@
+/*
+$ENTRY Go {
+ = <Prout <VT e.1 >> ;
+}
+*/
+
+* InputFormat: <VT e.41 >
+$ENTRY VT {
+ ((s.103 ) e.101 )  = <F145 s.103 () s.103 e.101 > ;
+}
+
+* InputFormat: <F145 s.116 (e.117 ) s.118 e.119 >
+F145 {
+ Go () s.118 e.119  = <F145 Go2 ((((TMState ) ((Instruction (CurrState start 
+                                    ) (CurrSymb B ) (NextSymb B ) (NextState 
+stop ) (Movement right )) ((Instruction (CurrState start ) (CurrSymb Q )
+                              (NextSymb Q ) (NextState start ) (Movement 
+right )) ((Instruction (CurrState start ) (CurrSymb P ) (NextSymb Q ) (NextState 
+            moveleft ) (Movement left )) ((Instruction (CurrState moveleft 
+                                            ) (CurrSymb Q ) (NextSymb Q 
+) (NextState moveleft ) (Movement left )) ((Instruction (CurrState moveleft 
+                                             ) (CurrSymb B ) (NextSymb Q 
+) (NextState start ) (Movement right ))))))) ((State ) start ) ((LeftTape 
+) ((Nod ) ((Cell ) B ) ((Nod ) ((Cell ) B ) ((Nod ) ((N )))))) <S1 s.118 
+e.119 > <S2 s.118 e.119 >))) s.118 e.119 > ;
+ Go2 ((((s.661 e.660 ) e.659 ))) s.118 e.119  = <S3 (e.659 ) (e.660 ) s.661 
+                                                 > ;
+ Step ((((s.3352 e.3351 ) e.3350 ))) s.118 e.119  = <S5 (e.3350 ) (e.3351 
+) s.3352 > ;
+ N () s.118 e.119  = ((Cell ) B ) ((Nod ) ((Cell ) B ) ((Nod ) ((N )))) 
+;
+ Nod () s.118 e.119  = ((s.118 ) e.119 ) ;
+ Cell () s.118 e.119  = ((s.118 ) e.119 ) ;
+ s.116 (e.117 ) s.118 e.119  = ;
+}
+
+* InputFormat: <S5 (e.664 ) (e.665 ) s.666 >
+S5 {
+ (e.664 ) () Go  = ;
+ (((Instruction (CurrState e.3348 ) e.3346 ) e.3345 ) e.664 ) () TMState 
+ = <S6 (e.664 ) (e.3345 ) (e.3346 ) e.3348 > ;
+ (e.664 ) () LeftTape  = ;
+ (e.664 ) () RightTape  = ;
+ (e.664 ) () Nod  = ;
+ (e.664 ) () Symbol  = ;
+ (e.664 ) () Cell  = ;
+ (e.664 ) () State  = ;
+ (e.664 ) () N  = ;
+ (e.664 ) (e.665 ) Instruction  = ;
+}
+
+* InputFormat: <S6 (e.664 ) (e.673 ) (e.674 ) e.676 >
+S6 {
+ (((State ) s.704 ) ((LeftTape ) e.686 ) ((Symbol ) e.691 ) ((RightTape 
+  ) e.696 )) (e.673 ) ((CurrSymb e.889 ) (NextSymb e.890 ) (NextState e.891 
+                       ) (Movement e.892 ))  = <F145 Step ((((TMState ) 
+                                                <S7 e.673 > ((State ) s.704 
+) ((LeftTape ) e.686 ) ((Symbol ) e.691 ) ((RightTape ) e.696 )))) TMState 
+((Instruction (CurrState ) (CurrSymb e.889 ) (NextSymb e.890 ) (NextState 
+   e.891 ) (Movement e.892 )) e.673 ) ((State ) s.704 ) ((LeftTape ) e.686 
+) ((Symbol ) e.691 ) ((RightTape ) e.696 )> ;
+ (((State ) s.678 ) e.664 ) (e.673 ) ((CurrSymb e.2892 ) e.674 ) s.678  
+= <S8 (e.664 ) (e.673 ) (e.674 ) s.678 e.2892 > ;
+ (((State ) s.902 ) ((LeftTape ) e.3166 ) ((Symbol ) e.3167 ) ((RightTape 
+  ) e.3168 )) (e.673 ) ((CurrSymb e.3162 ) (NextSymb e.3163 ) (NextState 
+                        e.3164 ) (Movement e.3165 )) s.678  = <F145 Step 
+((((TMState ) <S23 e.673 > ((State ) s.902 ) ((LeftTape ) e.3166 ) ((Symbol 
+     ) e.3167 ) ((RightTape ) e.3168 )))) TMState ((Instruction (CurrState 
+s.678 ) (CurrSymb e.3162 ) (NextSymb e.3163 ) (NextState e.3164 ) (Movement 
+e.3165 )) e.673 ) ((State ) s.902 ) ((LeftTape ) e.3166 ) ((Symbol ) e.3167 
+) ((RightTape ) e.3168 )> ;
+ (((State ) s.3214 ) ((LeftTape ) e.3196 ) ((Symbol ) e.3201 ) ((RightTape 
+  ) e.3206 )) (e.673 ) ((CurrSymb e.3179 ) (NextSymb e.3181 ) (NextState 
+                        e.3183 ) (Movement e.3185 )) e.676  = <F145 Step 
+((((TMState ) <S24 e.673 > ((State ) s.3214 ) ((LeftTape ) e.3196 ) ((Symbol 
+     ) e.3201 ) ((RightTape ) e.3206 )))) TMState ((Instruction (CurrState 
+e.676 ) (CurrSymb e.3179 ) (NextSymb e.3181 ) (NextState e.3183 ) (Movement 
+e.3185 )) e.673 ) ((State ) s.3214 ) ((LeftTape ) e.3196 ) ((Symbol ) e.3201 
+) ((RightTape ) e.3206 )> ;
+}
+
+* InputFormat: <S24 e.673 >
+S24 {
+  = ;
+ ((Instruction (CurrState e.3287 ) (CurrSymb e.3288 ) (NextSymb e.3289 )
+     (NextState e.3290 ) (Movement e.3291 )) e.3241 ) e.673  = ((Instruction 
+(CurrState e.3287 ) (CurrSymb e.3288 ) (NextSymb e.3289 ) (NextState e.3290 
+) (Movement e.3291 )) e.3241 ) ;
+}
+
+* InputFormat: <S23 e.673 >
+S23 {
+  = ;
+ ((Instruction (CurrState e.3110 ) (CurrSymb e.3111 ) (NextSymb e.3112 )
+     (NextState e.3113 ) (Movement e.3114 )) e.3064 ) e.673  = ((Instruction 
+(CurrState e.3110 ) (CurrSymb e.3111 ) (NextSymb e.3112 ) (NextState e.3113 
+) (Movement e.3114 )) e.3064 ) ;
+}
+
+* InputFormat: <S8 (e.664 ) (e.673 ) (e.674 ) s.678 e.905 >
+S8 {
+ (((LeftTape ) e.910 ) ((Symbol ) s.928 ) ((RightTape ) e.920 )) (e.673 
+) ((NextSymb e.1102 ) (NextState e.1103 ) (Movement e.1104 )) s.678  = <F145 
+Step ((((TMState ) <S9 e.673 > ((State ) s.678 ) ((LeftTape ) e.910 ) ((
+          Symbol ) s.928 ) ((RightTape ) e.920 )))) TMState ((Instruction 
+(CurrState s.678 ) (CurrSymb ) (NextSymb e.1102 ) (NextState e.1103 ) (Movement 
+e.1104 )) e.673 ) ((State ) s.678 ) ((LeftTape ) e.910 ) ((Symbol ) s.928 
+) ((RightTape ) e.920 )> ;
+ (((LeftTape ) e.1110 ) ((Symbol ) s.907 ) e.664 ) (e.673 ) ((NextSymb e.2504 
+) (NextState e.2505 ) (Movement e.2506 ) e.674 ) s.678 s.907  = <S10 (e.664 
+) (e.674 ) (e.1110 ) (e.2504 ) (e.2505 ) e.2506 > ;
+ (((LeftTape ) e.1110 ) ((Symbol ) s.1118 ) ((RightTape ) e.2737 )) (e.673 
+) ((NextSymb e.2734 ) (NextState e.2735 ) (Movement e.2736 )) s.678 s.907 
+ = <F145 Step ((((TMState ) <S21 e.673 > ((State ) s.678 ) ((LeftTape ) 
+                    e.1110 ) ((Symbol ) s.1118 ) ((RightTape ) e.2737 ))
+                  )) TMState ((Instruction (CurrState s.678 ) (CurrSymb 
+                                s.907 ) (NextSymb e.2734 ) (NextState e.2735 
+) (Movement e.2736 )) e.673 ) ((State ) s.678 ) ((LeftTape ) e.1110 ) ((
+Symbol ) s.1118 ) ((RightTape ) e.2737 )> ;
+ (((LeftTape ) e.2753 ) ((Symbol ) s.2771 ) ((RightTape ) e.2763 )) (e.673 
+) ((NextSymb e.2743 ) (NextState e.2745 ) (Movement e.2747 )) s.678 e.905 
+ = <F145 Step ((((TMState ) <S22 e.673 > ((State ) s.678 ) ((LeftTape ) 
+                    e.2753 ) ((Symbol ) s.2771 ) ((RightTape ) e.2763 ))
+                  )) TMState ((Instruction (CurrState s.678 ) (CurrSymb 
+                                e.905 ) (NextSymb e.2743 ) (NextState e.2745 
+) (Movement e.2747 )) e.673 ) ((State ) s.678 ) ((LeftTape ) e.2753 ) ((
+Symbol ) s.2771 ) ((RightTape ) e.2763 )> ;
+}
+
+* InputFormat: <S22 e.673 >
+S22 {
+  = ;
+ ((Instruction (CurrState e.2844 ) (CurrSymb e.2845 ) (NextSymb e.2846 )
+     (NextState e.2847 ) (Movement e.2848 )) e.2798 ) e.673  = ((Instruction 
+(CurrState e.2844 ) (CurrSymb e.2845 ) (NextSymb e.2846 ) (NextState e.2847 
+) (Movement e.2848 )) e.2798 ) ;
+}
+
+* InputFormat: <S21 e.673 >
+S21 {
+  = ;
+ ((Instruction (CurrState e.2687 ) (CurrSymb e.2688 ) (NextSymb e.2689 )
+     (NextState e.2690 ) (Movement e.2691 )) e.2641 ) e.673  = ((Instruction 
+(CurrState e.2687 ) (CurrSymb e.2688 ) (NextSymb e.2689 ) (NextState e.2690 
+) (Movement e.2691 )) e.2641 ) ;
+}
+
+* InputFormat: <S10 (e.664 ) (e.674 ) (e.1110 ) (e.1123 ) (e.1125 ) e.1127 
+*>
+S10 {
+ (((RightTape ) e.1132 )) (e.674 ) (e.1110 ) (e.1123 ) (e.1125 )  = ;
+ (((RightTape ) ((Nod ) ((s.1567 e.1566 ) e.1565 ) e.1561 ))) (e.674 ) (
+((Nod ) e.1554 ) e.1110 ) (e.1123 ) (e.1125 ) right  = ((State ) <S11 ((
+(RightTape ) ((Nod ) ((s.1567 e.1566 ) e.1565 ) e.1561 ))) (e.674 ) e.1125 
+>) ((LeftTape ) ((Nod ) ((Cell ) <S12 (((RightTape ) ((Nod ) ((s.1567 e.1566 
+                                             ) e.1565 ) e.1561 ))) (e.674 
+) e.1123 >) ((Nod ) e.1554 ))) ((Symbol ) <S13 () () (e.1561 ) (e.1565 )
+                                             (e.1566 ) s.1567 >) ((RightTape 
+) ((Nod ) <S14 (e.1561 ) (e.1566 ) s.1567 >)) ;
+ (((RightTape ) ((Nod ) e.2058 ) e.2054 ) e.664 ) (e.674 ) (((Nod ) ((s.2053 
+e.2052 ) e.2051 ) e.2047 ) e.1110 ) (e.1123 ) (e.1125 ) left  = ((State 
+) <S16 (((RightTape ) ((Nod ) e.2058 ) e.2054 ) e.664 ) (e.674 ) e.1125 
+   >) ((LeftTape ) ((Nod ) <S17 (((RightTape ) ((Nod ) e.2058 ) e.2054 )
+                                     e.664 ) (e.1110 ) (e.2047 ) (e.2052 
+) s.2053 >)) ((Symbol ) <S19 (((RightTape ) ((Nod ) e.2058 ) e.2054 ) e.664 
+                                ) (e.1110 ) (e.2047 ) (e.2051 ) (e.2052 
+) s.2053 >) ((RightTape ) ((Nod ) ((Cell ) <S20 (((RightTape ) ((Nod ) e.2058 
+                                     ) e.2054 ) e.664 ) (e.674 ) e.1123 
+>) ((Nod ) e.2058 ))) ;
+ (e.664 ) (e.674 ) (e.1110 ) (e.1123 ) (e.1125 ) s.1129  = ;
+ (((RightTape ) e.2065 )) () (e.1110 ) (e.1123 ) (e.1125 ) e.1127  = ;
+}
+
+* InputFormat: <S20 (e.664 ) (e.674 ) e.1123 >
+S20 {
+ (((RightTape ) e.1857 )) (e.674 )  = ;
+ (e.664 ) (e.674 ) s.1854  = s.1854 ;
+ (((RightTape ) e.1869 )) () e.1123  = ;
+}
+
+* InputFormat: <S19 (e.664 ) (e.1110 ) (e.1785 ) (e.1789 ) (e.1790 ) s.1791 
+*>
+S19 {
+ (((RightTape ) e.1808 )) () () (e.1789 ) () N  = ;
+ (e.664 ) (e.1110 ) (e.1785 ) (s.1820 ) () Cell  = s.1820 ;
+}
+
+* InputFormat: <S17 (e.664 ) (e.1110 ) (e.1623 ) (e.1629 ) s.1630 >
+S17 {
+ (((RightTape ) e.1648 )) () () () N  = ;
+ (((RightTape ) e.1747 )) () (((Nod ) ((s.1725 e.1724 ) e.1723 ) e.1662 
+                                )) () Cell  = <S18 (e.1662 ) (e.1723 ) (
+                                               e.1724 ) s.1725 > ;
+}
+
+* InputFormat: <S18 (e.1662 ) (e.1680 ) (e.1681 ) s.1682 >
+S18 {
+ () (e.1680 ) () N  = <F145 N () N e.1680 > ;
+ (((Nod ) e.1713 )) (e.1680 ) () Cell  = <F145 Cell () Cell e.1680 > <F145 
+Nod () Nod e.1713 > ;
+}
+
+* InputFormat: <S16 (e.664 ) (e.674 ) e.1125 >
+S16 {
+ (((RightTape ) e.1575 )) (e.674 )  = ;
+ (e.664 ) (e.674 ) s.1572  = s.1572 ;
+ (((RightTape ) e.1587 )) () e.1125  = ;
+}
+
+* InputFormat: <S14 (e.1371 ) (e.1376 ) s.1377 >
+S14 {
+ () () N  = ;
+ (((Nod ) ((s.1463 e.1462 ) e.1461 ) e.1405 )) () Cell  = <S15 (e.1405 )
+ (e.1461 ) (e.1462 ) s.1463 > ;
+}
+
+* InputFormat: <S15 (e.1405 ) (e.1418 ) (e.1419 ) s.1420 >
+S15 {
+ () (e.1418 ) () N  = <F145 N () N e.1418 > ;
+ (((Nod ) e.1451 )) (e.1418 ) () Cell  = <F145 Cell () Cell e.1418 > <F145 
+Nod () Nod e.1451 > ;
+}
+
+* InputFormat: <S13 (e.664 ) (e.1299 ) (e.1304 ) (e.1309 ) (e.1310 ) s.1311 
+*>
+S13 {
+ () () () (e.1309 ) () N  = ;
+ (e.664 ) (e.1299 ) (e.1304 ) (s.1334 ) () Cell  = s.1334 ;
+}
+
+* InputFormat: <S12 (e.664 ) (e.674 ) e.1123 >
+S12 {
+ (((RightTape ) e.1198 )) (e.674 )  = ;
+ (e.664 ) (e.674 ) s.1195  = s.1195 ;
+ (((RightTape ) e.1210 )) () e.1123  = ;
+}
+
+* InputFormat: <S11 (e.664 ) (e.674 ) e.1125 >
+S11 {
+ (((RightTape ) e.1147 )) (e.674 )  = ;
+ (e.664 ) (e.674 ) s.1144  = s.1144 ;
+ (((RightTape ) e.1159 )) () e.1125  = ;
+}
+
+* InputFormat: <S9 e.673 >
+S9 {
+  = ;
+ ((Instruction (CurrState e.1059 ) (CurrSymb e.1060 ) (NextSymb e.1061 )
+     (NextState e.1062 ) (Movement e.1063 )) e.1013 ) e.673  = ((Instruction 
+(CurrState e.1059 ) (CurrSymb e.1060 ) (NextSymb e.1061 ) (NextState e.1062 
+) (Movement e.1063 )) e.1013 ) ;
+}
+
+* InputFormat: <S7 e.673 >
+S7 {
+  = ;
+ ((Instruction (CurrState e.843 ) (CurrSymb e.844 ) (NextSymb e.845 ) (NextState 
+    e.846 ) (Movement e.847 )) e.797 ) e.673  = ((Instruction (CurrState 
+                                                 e.843 ) (CurrSymb e.844 
+) (NextSymb e.845 ) (NextState e.846 ) (Movement e.847 )) e.797 ) ;
+}
+
+* InputFormat: <S3 (e.296 ) (e.297 ) s.298 >
+S3 {
+ (e.296 ) () Go  = ;
+ (((Instruction (CurrState e.654 ) e.652 ) e.650 ) ((State ) s.657 ) e.296 
+  ) () TMState  = <S4 (e.296 ) (e.650 ) (e.652 ) (e.654 ) s.657 > ;
+ (e.296 ) () LeftTape  = ;
+ (e.296 ) () RightTape  = ;
+ (e.296 ) () Nod  = ;
+ (e.296 ) () Symbol  = ;
+ (e.296 ) () Cell  = ;
+ (e.296 ) () State  = ;
+ (e.296 ) () N  = ;
+ (e.296 ) (e.297 ) Instruction  = ;
+}
+
+* InputFormat: <S4 (e.296 ) (e.305 ) (e.306 ) (e.308 ) s.315 >
+S4 {
+ (((LeftTape ) e.396 ) ((Symbol ) e.399 ) ((RightTape ) e.400 ) e.296 ) 
+(e.305 ) (e.306 ) (e.308 ) stop  = ((tm ) ((LeftTape ) e.396 ) ((Symbol 
+                                    ) e.399 ) ((RightTape ) e.400 )) ;
+ (((LeftTape ) e.624 ) ((Symbol ) e.625 ) ((RightTape ) e.626 )) (e.305 
+) ((CurrSymb e.620 ) (NextSymb e.621 ) (NextState e.622 ) (Movement e.623 
+   )) (e.308 ) s.315  = <F145 Go2 ((((TMState ) ((Instruction (CurrState 
+                                      e.308 ) (CurrSymb e.620 ) (NextSymb 
+e.621 ) (NextState e.622 ) (Movement e.623 )) e.305 ) <F145 Step ((((TMState 
+) ((Instruction (CurrState e.308 ) (CurrSymb e.620 ) (NextSymb e.621 ) (
+     NextState e.622 ) (Movement e.623 )) e.305 ) ((State ) s.315 ) ((LeftTape 
+) e.624 ) ((Symbol ) e.625 ) ((RightTape ) e.626 )))) TMState ((Instruction 
+(CurrState e.308 ) (CurrSymb e.620 ) (NextSymb e.621 ) (NextState e.622 
+) (Movement e.623 )) e.305 ) ((State ) s.315 ) ((LeftTape ) e.624 ) ((Symbol 
+) e.625 ) ((RightTape ) e.626 )>))) TMState ((Instruction (CurrState e.308 
+                                               ) (CurrSymb e.620 ) (NextSymb 
+e.621 ) (NextState e.622 ) (Movement e.623 )) e.305 ) ((State ) s.315 ) 
+((LeftTape ) e.624 ) ((Symbol ) e.625 ) ((RightTape ) e.626 )> ;
+}
+
+* InputFormat: <S2 s.118 e.119 >
+S2 {
+ Instruction  = ;
+ Go ((Symbol ) e.218 ) ((RightTape ) e.223 ) e.119  = ((RightTape ) e.223 
+) ;
+ TMState ((Instruction e.219 ) e.218 ) ((State ) e.228 ) ((LeftTape ) e.233 
+) ((Symbol ) e.238 ) ((RightTape ) e.243 ) e.119  = ((RightTape ) e.243 
+) ;
+ LeftTape ((Nod ) e.218 )  = ;
+ RightTape ((Nod ) e.218 )  = ;
+ Nod ((N ) e.218 )  = ;
+ Nod ((Cell ) e.218 ) ((Nod ) e.267 )  = ;
+}
+
+* InputFormat: <S1 s.118 e.119 >
+S1 {
+ Instruction  = ;
+ Go ((Symbol ) e.160 ) e.119  = ((Symbol ) e.160 ) ;
+ TMState ((Instruction e.161 ) e.160 ) ((State ) e.165 ) ((LeftTape ) e.170 
+) ((Symbol ) e.175 ) e.119  = ((Symbol ) e.175 ) ;
+ LeftTape ((Nod ) e.160 )  = ;
+ RightTape ((Nod ) e.160 )  = ;
+ Nod ((N ) e.160 )  = ;
+ Nod ((Cell ) e.160 ) ((Nod ) e.199 )  = ;
+}
+
+****************************** The End ************************************

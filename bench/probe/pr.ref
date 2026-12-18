@@ -1,0 +1,821 @@
+* probe.ref ‚Äî –ø–µ—á–∞—Ç—å —Ç–µ—Ä–º–æ–≤–æ–≥–æ –ø—Ä–µ–¥—Å—Ç–∞–≤–ª–µ–Ω–∏—è –≤—Ö–æ–¥–∞ (–∫–æ–¥–∏—Ä–æ–≤–∫–∞ XmlRef5+DtdRef5).
+$EXTRN REF_XML ;
+$EXTRN DtdRef5, XmlRef5;
+$ENTRY GO {
+ = <Open 'r' 3 <Arg 2>>
+        <REF_XML
+        <Prout <XmlRef5 3 (<DtdRef5 (<Arg 1>)>) Word>> ; }
+* Alexandr Korlyukov.
+*  XmlRef5.ref  Parsing of a xml-document to a refal-expression.
+*        16.11.2000.
+*        24.12.2001.
+
+* Universal Parser from XML to ÂÙ‡Î-5 
+*  
+* a Call of a function 
+*                       <XmlRef5 s.in t.PCDATA s.out> ,
+* where 
+*   s.in - number of input, and the file should be open, 
+*   t. PCDATA - or All - input of all data, 
+*               or Standart - input only of information data, 
+*                             consisting not only from ' ', '\n', '\t', '\r' 
+*               or (e.DTD) - input in according with DTD, 
+*   s.out - or Word - the data are injected as words refal, 
+*           or Text - data are injected as (Text e.text) 
+*
+* For example, let  file XML such 
+*<a>
+*<b>11</b>
+*<b>  </b>
+*</a>
+*
+*                    file DTD such 
+*<!ELEMENT a (b*) > 
+*<!ELEMENT b (#PCDATA) >
+*
+* Then, if t.PCDATA = All, the result of replacement will be 
+*          ((a) "\n" ((b) "11") "\n" ((b) "  ") "\n")
+*
+*       If t.PCDATA = Standart,     ((a) ((b) "11") ((b))) 
+*       if t.PCDATA = (e.DTD),      ((a) ((b) "11") ((b) "  "))
+
+
+***   $ENTRY    XmlRef5    REF_XML
+*   XmlRef5   - 
+*   REF_XML   -
+*============================================================
+
+$ENTRY XmlRef5 {
+    s.in t.PCDATA Word = <Word <Xml s.in t.PCDATA>>;
+    s.in t.PCDATA Text =       <Xml s.in t.PCDATA> ;
+ }
+
+Word {
+  = ;
+  (Text e.text)    e.xml2 = <Implode_Ext e.text>
+                            <Word e.xml2>;  
+  ((e.tag) e.xml1) e.xml2 = ((<WordTag e.tag>) <Word e.xml1>)
+                                     <Word e.xml2>;
+ }
+
+WordTag {
+  t.tag e.attr = t.tag <WordTag1 e.attr>;
+ }
+
+WordTag1 {
+  = ;
+ (s.name    ) e.attr = (s.name                  ) <WordTag1 e.attr>;
+ (s.name e.v) e.attr = (s.name <Implode_Ext e.v>) <WordTag1 e.attr>;
+ }
+
+Xml {
+  s.in All      = <Xml1 s.in>;
+  s.in Standart = <DelPC <Xml1 s.in>>;
+  s.in (e.dtd)  = <XParser (<Xml1 s.in>) (e.dtd)>;
+}
+
+Xml1 {
+ s.in =  <SparTag ( 5 ) <XmlInput s.in <Get s.in>>>;
+}
+
+XmlInput {
+  s.in e.1 0 e.2 = e.1 ;
+  s.in e.1       = e.1 '\n' <XmlInput s.in <Get s.in>>;
+ }
+
+/*--------------------------------------------------
+CanonXML    ::= Pi* Element Pi*
+Element     ::= ( Tag Child* )
+Child       ::= Text| Element | Pi 
+Tag         ::= (Name Attr*)
+Pi          ::= ("Pi" Name Char*)
+Attr        ::= (Name Char*)
+Text        ::= ("Text" Char*)
+Name        ::= LocName | (Prefix LocName) | ((Uri) LocName)
+LocName     ::= CompoundSymbol
+Prefix      ::= CompoundSymbol
+Uri         ::= CompoundSymbol
+Char        ::= (any character symbol)
+---------------------------------------------------- 
+*/
+
+* The function supposes that there are no syntax errors in the xml-document.
+SparTag {
+ ( 5 e.1) = <Top e.1>; 
+
+* A unclosed tag is encountered on the end. Close it.
+ ((e.1) e.2) = <SparTag (e.1 (e.2))>;
+
+*   - closing tag
+ ((e.1) (t.2 e.attr) e.a) ('/' t.2) e.3 = 
+            <SparTag (e.1 ((t.2 e.attr) e.a)) e.3>; 
+
+ ((e.1) (e.7) e.a) ('/' t.2) e.3 = 
+            <SparTag (e.1 ((e.7) e.a)) ('/' t.2) e.3>;
+
+ ( 5 e.1) ('/' t.2) e.3 = 
+            <Prout '     !!!  No open TAG !!!     '>
+            <SparTag ( 5 e.1
+            ('!!!!!!!!!!!!!!!!!!!!!!') ('/' t.2)) e.3>; 
+
+*   - opening tag
+ (e.1) (e.2) e.3 = <SparTag ((e.1) (e.2)) e.3>; 
+ (e.1) e.2 '<' e.3 = <SparTag (e.1 <PCdata e.2>) <Tag '<' e.3>>;
+ (e.1) e.2         = <SparTag (e.1  e.2 ) >;
+ }
+
+Top {
+ e.1 ((e.2) e.3) e.4 = ((e.2) e.3);
+}
+*********************************************************
+* Replacement <TAG ...> ... </TAG> with (TAG ...) ... (/TAG)
+* At present, the next tags are ignored:
+* ÃÓ„ÛÚ ·˚Ú¸ Ú‡ÍËÂ Ú˝„Ë:
+*       <!-- ... --> - comments,
+*       <! ....... > - DTD-elements,
+*       <? ...... ?> - these headres are unclosed always.
+Tag {
+    '<!--' e.2 '-->' e.3 = e.3;
+    '<!' e.2 '>'     e.3 = e.3;
+    '<?' e.2 '?>'    e.3 = e.3;
+    '<' e.2 '>'      e.3 = <Tag1 e.2> e.3;
+                     e.1 = e.1;
+ }
+
+* Transformation to standart
+
+Tag1 {
+  '/' e.1 = ('/' <Tag2 ( ) e.1> );
+  e.1 '/' = (    <Tag2 ( ) e.1> )
+            ('/' <Tag2 ( ) <DelProb e.1>> );
+  e.1     = (    <Tag2 ( )  e.1> );
+ }
+
+* Pick up of a tag-name.
+Tag2  {
+    (e.1) ' ' e.2  = <ImplodeTag1 e.1> <ImplodeTag2 <Del e.2>>;
+    (e.1) '\t' e.2 = <ImplodeTag1 e.1> <ImplodeTag2 <Del e.2>>;
+    (e.1) '\n' e.2 = <ImplodeTag1 e.1> <ImplodeTag2 <Del e.2>>;
+    (e.1) s.a e.2 = <Tag2 (e.1 s.a) e.2>;
+    (e.1)         = <ImplodeTag1 e.1>;
+ }
+
+ImplodeTag1 {
+    e.1 ':' e.2 = ( <Implode_Ext e.1> <Implode_Ext e.2> );
+    e.1 = <Implode_Ext e.1>;
+ }
+
+ImplodeTag2 {
+     e.1 '=' e.2 = <IT (e.1) <Del e.2>>;
+          = ;
+      e.1 = (e.1);
+ }
+
+IT {
+    (e.1) '\'' e.2 '\'' e.3 = (<ImplodeTag1 <Del e.1>> e.2)
+                               <ImplodeTag2 <Del e.3>>;
+    (e.1) '"' e.2 '"' e.3 = (<ImplodeTag1 <Del e.1>>  e.2)
+                             <ImplodeTag2 <Del e.3>>;
+ }
+
+*  Replacments,
+* Deleting blanks, tabulations and new-line characters
+DelProb {
+  e.1 ' ' e.2 = e.1;
+  e.1 = e.1;
+ }
+
+Del  {
+  ' ' e.1 = <Del e.1>;
+  e.1 ' ' = <Del e.1>;
+  '\n' e.1 = <Del e.1>;
+  e.1 '\n' = <Del e.1>;
+  '\t' e.1 = <Del e.1>;
+  e.1 '\t' = <Del e.1>;
+  '\r' e.1 = <Del e.1>;
+  e.1 '\r' = <Del e.1>;
+  e.1 = e.1;
+ }
+
+PCdata {
+  = ;
+  e.1 = (Text e.1);
+ }
+
+DelPC {
+  = ;
+  (Text e.text)    e.xml2 = <PC ( ) e.text>           <DelPC e.xml2>;  
+  ((t.tag) e.xml1) e.xml2 = ((t.tag) <DelPC e.xml1> ) <DelPC e.xml2>;
+ }
+
+PC {
+  (e.a) ' '  e.1 = <PC (e.a ' ' ) e.1>;
+  (e.a) '\n' e.1 = <PC (e.a '\n') e.1>;
+  (e.a) '\t' e.1 = <PC (e.a '\t') e.1>;
+  (e.a) '\r' e.1 = <PC (e.a '\r') e.1>;
+  (e.a) = ;
+  (e.a) e.1 = (Text e.a e.1);
+ }
+* ------------------------------------------------------
+XParser {
+  (((t.tag e.attr) e.xml)) (e.finite) = 
+                       <XParser1 ((t.tag e.attr) e.xml) (e.finite)>;
+ }
+
+XParser1 {
+  ((t.tag e.attr) e.xml) (e.f1 ((t.tag) (ATTLIST e.attl) e.f2) e.f3) =
+           ((t.tag <Attr (e.attl) (e.attr)> )
+             <XParser2 (Q1) (e.xml) (e.f2)
+                      (e.f1 ((t.tag) (ATTLIST e.attl) e.f2) e.f3)>
+            );
+
+  ((t.tag) e.xml) (e.f1 ((t.tag) e.f2) e.f3) =
+           ((t.tag) 
+             <XParser2 (Q1) (e.xml) (e.f2)
+                      (e.f1 ((t.tag) e.f2) e.f3)>
+            );        
+ }
+
+XParser2 {
+ (s.s) ((Text e.text1) (Text e.text2) e.xml) (e.f1) (e.finite) =
+        <XParser2 (s.s) ((Text e.text1 e.text2) e.xml) (e.f1) (e.finite)>;
+
+ (s.s) ((Text e.text) e.xml) (e.f1 (s.s PCDATA s.t) e.f2) (e.finite) =
+          (Text e.text) <XParser2 (s.t) (e.xml)
+                         (e.f1 (s.s PCDATA s.t) e.f2) (e.finite)>;
+
+ (s.s) ((Text e.text) e.xml) (e.f1) (e.finite) =
+           <XParser2 (s.s) (e.xml) (e.f1) (e.finite)>;
+
+ (s.s) (((s.tag e.attr) e.xml1) e.xml2) 
+               (e.f1 (s.s s.tag s.t) e.f2) (e.finite) =
+         <XParser1 ((s.tag e.attr) e.xml1) (e.finite)>
+         <XParser2 (s.t) (e.xml2) (e.f1 (s.s s.tag s.t) e.f2) (e.finite)>;
+
+  (s.s) ( ) (e.f1 (s.s EMPTY T) e.f2) (e.finite) = ;
+  (s.s) ( ) (e.f1 (s.s PCDATA s.t) e.f2) (e.finite) = (Text );
+  (s.s) ( ) (e.f1 (s.s EMPTY F) e.f2) (e.finite) = 
+          '****' (s.s) ( ) (e.f1 (s.s EMPTY F) e.f2) (e.finite) '****';
+ }
+
+Attr {
+  ((t.tag) e.1) (e.2 (t.tag e.t) e.3) = (t.tag e.t)
+                    <Attr (e.1) (e.2 e.3)>;
+  ((t.tag) e.1) (e.2 ) = (t.tag) <Attr (e.1) (e.2)>;
+  (e.1) (e.2) = e.1;
+ }
+*==================================================
+
+*==================================================
+*    Unparser from refal to XML
+*==================================================
+*  !!!  <Putout 4 ... > !!!
+
+$ENTRY REF_XML {
+  e.1 = <Putout 4 <Ref0 e.1>>;
+ }
+
+Ref0 {
+  = ;
+ (Text e.text) e.2 = e.text <Ref0 e.2>;
+ s.text e.2        = <PPP <Type s.text>> <Ref0 e.2>;
+ (e.xml1) e.xml2   = <Ref2 e.xml1> <Ref0 e.xml2>;
+ }
+
+PPP {
+  'W' s.2 s.text = <Explode_Ext s.text>;
+  s.1 s.2 s.text = s.text; 
+}
+
+* One Top of Trees
+Ref2 {
+   (t.tag) = '<' <Name t.tag> '/>' ;
+
+   (t.tag e.attr) = '<' <Name t.tag>  <Param e.attr> '/>' ;
+
+   (t.tag) e.xml = '<' <Name t.tag> '>'  <Ref0 e.xml>
+                   '</' <Name t.tag> '>' ;
+
+   (t.tag e.attr) e.xml = '<' <Name t.tag> <Param e.attr> '>'
+                          <Ref0 e.xml>
+                          '</' <Name t.tag> '>' ;
+ }
+
+*  Treatment of a tag-name.
+Name {
+  (s.a s.b) = <Explode_Ext s.a> ':' <Explode_Ext s.b>;
+  (s.a)     = <Explode_Ext s.a>;
+  s.a       = <Explode_Ext s.a>;
+ }
+
+*  Treatment of parametrs of a tag.
+Param {
+  (e.1) e.2 = ' ' <Param1 e.1> <Param e.2>;
+            = ;
+ }
+
+Param1 {
+   t.1 = <Name t.1>  '=\"\"' ;
+***???
+   t.1 s.2 = <Name t.1> '=' <Param2 <PPP <Type s.2>>>;
+   t.1 e.2 = <Name t.1> '=' <Param2 <Expl e.2>>;
+ }
+
+Expl {
+  = ;
+ s.a e.1 = <PPP <Type s.a>> <Expl e.1>;
+ (Text e.text) e.1 = e.text <Expl e.1>;
+ }
+
+Param2 {
+  e.1 '"' e.2 = '\'' e.1 '"' e.2 '\'' ;
+  e.1        = '"' e.1 '"' ;
+ }*  Alexandr Korlyukov
+*  DtdRef5.ref  12.11.2000
+*               24.12.2001
+
+* To do: take care of <!--          -->  (inside <  >  )
+
+*   -1-  parsing of a DTD-document;
+*   -2-  transformation of it to a set of finite auotomata;
+*   -3-  minimization of these automata;
+
+$EXTRN  Open, Get;
+$EXTRN  Prout;
+$EXTRN  Br, Cp, Dg;
+$EXTRN  Symb;
+$EXTRN  Put, Putout;
+$EXTRN  Implode, Implode_Ext;
+  
+
+$ENTRY DtdRef5 {
+  e.1 = <Att <DI5 ( <DTD_REF1 e.1> ) >>;
+ }
+
+$ENTRY DTD_REF {
+   e.1 = <OutRef5 <Att <DI5 ( <DTD_REF1 e.1> ) >>>;
+ }
+
+DTD_REF1 {
+   (e.1) = <Open 'r' 1 <Extension e.1 ('dtd')>>
+           <DTD_REF2 <Zam09 <A <Get 1>>>>;
+ } 
+
+Extension {  
+ e.name '.' e.ext (e.ext1) = e.name '.' e.ext ; 
+ e.name  (e.ext1) = e.name '.' e.ext1 ; 
+ }
+
+DTD_REF2 {
+   e.1 = <Obr <Ubkomm <Spar <Ubpr e.1>>>>;
+ }
+
+Putoutt {
+ s.n e.1 '=' e.2 = <Putout s.n e.1 '=' > <Putoutt s.n e.2>;
+ s.n (e.1) e.2   = <Putout s.n (e.1)>    <Putoutt s.n e.2>;
+ s.n e.2 =  <Putout s.n e.2>;
+ }
+
+OutRef5 {
+  e.2 = <Putoutt 2>
+        <Putoutt 2 'DTD_ {' >
+        <OutRef5a e.2>
+        <Putoutt 2 ' }' >;
+ }
+
+OutRef5a {
+ ((t.tag) e.a) e.2 = <Putoutt 2 t.tag '='  e.a ';' > 
+                     <OutRef5a e.2>;
+  = ;
+ }
+
+Att {
+ ((t.tag) e.a) e.2 (ATTLIST (t.tag) e.t) e.3 = 
+                     ((t.tag) (ATTLIST e.t) e.a) 
+                     <Att e.2 e.3>;
+ ((t.tag) e.a) e.2 = ((t.tag) e.a) 
+                     <Att e.2>;
+  = ;
+ }
+
+
+A   {
+    e.1 0 e.2 = e.1;
+    e.1 = e.1 ' ' <A <Get 1>>;
+ }
+
+*  Replace tabualtions with blanks.
+Zam09 {
+  e.1 '\t' e.2 = e.1 ' ' <Zam09 e.2>;
+  e.1 = e.1;
+ }
+
+/*-----------------------------------------------------
+  Parsing of a DTD-documet to a refal expression.
+  For example,
+
+<!ELEMENT apply (
+   (minus, (cn | ci | apply)
+ | ( (minus | divide | power), (cn | ci | apply), (cn | ci | apply))
+ | ( (plus | times), (cn | ci | apply)*)
+                )>
+
+ will be transformed to
+
+(Apply (ALT (CAT
+   (ALT
+        (CAT Minus (ALT Cn Ci Apply))
+        (CAT (ALT Minus Divide Power) 
+             (ALT Cn Ci Apply)
+             (ALT Cn Ci Apply) )
+        (CAT (ALT Plus Times)
+             (ITER (ALT Cn Ci Apply)) )
+   )
+)))
+-------------------------------------------------------*/
+
+Obr {
+  = <ElEnd >;
+ ('!ENTITY' e.1 '%' e.2) e.3 = <Entity e.2> <Obr e.3>;
+ ('!ELEMENT' e.1) e.3 = <Element e.1> <Obr e.3>;
+ ('!ATTLIST' e.1) e.3 = <Attlist e.1> <Obr e.3>;
+  }
+
+Attlist {
+  e.1 = <Attlist2 <Attlist1 e.1>>;
+ }
+
+Attlist1 {
+  = ;
+ e.1 '%' e.2 ';' e.3 = <Attlist1 e.1 <Cp e.2> e.3>;
+ ' ' e.1 = <Attlist1 e.1>;
+ e.1 ' ' e.2 = (e.1) <Attlist1 e.2>;
+ e.1 = (e.1);
+ }
+
+Attlist2 {
+  (e.1) e.2 = (ATTLIST (<IMPLODE1 e.1>) <Attlist3 e.2> );
+ }
+
+Attlist3 {
+ = ;
+ (e.1) (e.2) (e.3) e.4 = (<IMPLODE1 e.1>) <Attlist3 e.4>;
+ e.1 = ('???' e.1 '???' );
+ }
+
+Element {
+   ' ' e.1 = <Element e.1>;
+   e.1     = <Element1 ( )  e.1>;
+ }
+
+Element1 {
+   (e.a) ' ' e.2 = ( <ElPlus <IMPLODE1 e.a>>
+                     (ALT (CAT <Obr1 <Prob  e.2>>)) );
+   (e.a) s.b e.2 = <Element1 (e.a s.b) e.2>;
+   (e.a) (e.1) e.2 = ( <ElPlus <IMPLODE1 e.a>>
+                     (ALT (CAT <Obr1 <Prob (e.1) e.2>>)) );
+  }
+
+IMPLODE1 {
+   e.1 ':' e.2 = (  <Implode_Ext e.1>  <Implode_Ext e.1>  );
+   e.1 = <Implode_Ext e.1>;
+ }
+
+Obr1 {
+   ' ' e.1     = <Obr1 e.1>;
+   e.1 ' '     = <Obr1 e.1>;
+   e.1 '|' e.2 = (ALT <Obr1 e.1> <Obr1 e.2> );
+   e.1 ',' e.2 = (CAT <Obr1 e.1> <Obr1 e.2> );
+   e.1 '*'     = (ITER <Obr1 e.1> );
+   e.1 '+'     = (CAT (CAT <Obr1 e.1>) (ITER <Obr1 e.1> ));
+   e.1 '?'     = (ALT (CAT ) (CAT <Obr1 e.1> ));
+   (e.1)       = <Obr1 e.1>;
+               = (CAT );
+   'empty'     = (CAT );
+   'EMPTY'     = (CAT );
+   '#PCDATA'   = PCDATA ;
+   '%' e.1 ';' e.2 = <Obr1 <Cp e.1>>;
+   e.1         = <ElProv <IMPLODE1 e.1>>;     
+ }
+
+Entity {
+ (e.1) = <Entity e.1>; 
+  e.1 '%' e.2 ';' e.3 = <Entity e.1 <Cp e.2> e.3>;
+  e.1 '"' e.2 '"' e.3 = <Br <Prob e.1> '=' e.2>;
+  e.1 '\'' e.2 '\'' e.3 = <Br <Prob e.1> '=' e.2>;
+  }
+
+Prob {
+  ' ' e.1 = <Prob e.1>;
+  e.1 ' ' = <Prob e.1>;
+  e.1     = e.1;
+ }
+
+Ubpr {
+  '<!--' e.1 '-->' e.2 = <Ubpr e.2>;
+  '<?'   e.1 '?>'  e.2 = <Ubpr e.2>;
+  '<' e.1 = '(' <Ubpr e.1>;
+  '>' e.1 = ')' <Ubpr e.1>;
+  s.a e.1 = s.a <Ubpr e.1>;
+          = ;
+ }
+
+*  Function Spar converts character-parentheses into paired
+*  structure brackets of Refal.
+Spar   { e.1 = <Spar1 ('*') e.1>; }
+Spar1  {
+    (e.1)       '('e.3  = <Spar1 ((e.1))     e.3>;
+    ((e.1) e.2) ')' e.3 = <Spar1 (e.1 (e.2)) e.3>;
+    ('*' e.1)   ')' e.3 = 'error' e.1 ')' e.3;
+    (e.1)       s.A e.3 = <Spar1 (e.1 s.A)   e.3>;
+    ('*' e.1)           = e.1;
+    ((e.1) e.2)         = 'error' e.1 '(' e.2;
+  }
+
+* Remove comments and a prologue.
+Ubkomm {
+     ('?' e.a '?')    e.1 = <Ubkomm e.1>;
+     ('!--' e.a '--') e.1 = <Ubkomm e.1>;
+     (e.a) e.1            = (e.a) <Ubkomm e.1>;
+     s.a e.1              = <Ubkomm e.1>;
+                          = ;
+  }
+
+* Looking for undefined tags in a DTD-documents.
+ElPlus {
+  t.a = t.a <ElPlus1 t.a <Dg 'SPISOK__'>>;
+ }
+
+ElPlus1 {
+  t.a = <ElPlus1 t.a ( ) ( )>;
+  t.a (e.1 t.a e.2) (e.3) = <Prout 'REPEAT NAME ' t.a>
+                            <Br 'SPISOK__=' (e.1 t.a e.2) (e.3)>;
+  t.a (e.1) (e.3 t.a e.4) = <Br 'SPISOK__=' (e.1 t.a) (e.3 e.4)>;
+  t.a (e.1) (e.3) = <Br 'SPISOK__=' (e.1 t.a) (e.3)>;
+ }
+
+ElProv {
+  t.a = t.a <ElProv1 t.a <Dg 'SPISOK__'>>;
+ }
+
+ElProv1 {
+  t.a = <ElProv1 t.a ( ) ( )>;
+  t.a (e.1 t.a e.2) (e.3) = <Br 'SPISOK__=' (e.1 t.a e.2) (e.3)>;
+  t.a (e.1) (e.3 t.a e.4) = <Br 'SPISOK__=' (e.1) (e.3 t.a e.4)>;
+  t.a (e.1) (e.3) = <Br 'SPISOK__=' (e.1) (e.3 t.a)>;
+ }
+
+ElEnd {
+   = <ElEnd1 <Dg 'SPISOK__'>>;
+ }
+
+ElEnd1 {
+   (e.1) ( ) = ;
+   (e.1) (e.2) = <Prout 'NO NAME TAG ' e.2>;
+ }
+
+/**********************************************************************
+*     An interpreter-transformater of regular expressions ( r.name ). *
+*     The main function is <DI5 r.regular>                            *
+*     A result is a minimal finite automat in the form:               *
+*     (('1') 'a' ('2')) (('12') (EMPTY) (F)) ...                      *
+***********************************************************************/
+DI5 {
+     ((ATTLIST e.1) e.2) = (ATTLIST e.1) <DI5 (e.2)>;
+     ((t.a e.1) e.2) =  ((t.a) <RegeMin e.1>) <DI5 (e.2)>;
+     (t.a e.1) =  ((t.a) <RegeMin e.1>);
+     ( ) = ;
+  }       
+
+Rege1 {
+    e.1 = <Begin2 <Begin1 ( () (e.1) () ) e.1 <One_S e.1>>>;
+  }
+
+Begin2 {
+   (e.Rez) (e.Yes) ( ) = e.Rez;
+   (e.Rez) (e.5 (e.1) e.6) ((e.1) e.2) = <Begin2
+                           (e.Rez) (e.5 (e.1) e.6) (e.2)>;
+   (e.Rez) (e.Yes) ((e.1) e.2) = <Begin2  <Begin1
+             ((e.Rez) (e.Yes (e.1)) (e.2)) (e.1)
+             <One_S (e.1)>  >>;
+  }
+
+Begin1 {
+   ((e.Rez) (e.Yes) (e.No)) (e.S) e.1 =
+            (e.Rez ((e.S) '=' e.1)) <Plus (e.Yes) (e.No) e.1>;
+  }
+
+*   One Step
+One_S {
+      =;
+  ( ) =;
+  e.Exp = <Srch () e.Exp (S)>
+          <Srch () e.Exp ( )>;
+      }
+
+Plus  {
+   (e.1 (e.2) e.3) (e.No) ((t.a) (e.2)) e.7 =
+                         <Plus (e.1 (e.2) e.3)  (e.No) e.7>;
+   (e.Yes) (e.1 (e.2) e.3) ((t.a) (e.2)) e.7 =
+                         <Plus (e.Yes) (e.1 (e.2) e.3) e.7>;
+   (e.Yes) (e.No)       ((t.a) (e.2)) e.7 =
+                         <Plus (e.Yes) (e.No (e.2))  e.7>;
+   (e.Yes) (e.No)       ((  ) (e.2)) e.7 = <Plus (e.Yes) (e.No) e.7>;
+   (e.Yes) (e.No) = (e.Yes) (e.No);
+      }
+
+* ------------------------------------------------------------------
+*       <Srch () (r.Exp) ( S )> ==>  ((s.1) r.1) ((s.2) r.2)  ...
+*       <Srch () (r.Exp) ()> ==> (() (T)) | (() (F))
+*       ,where s.i - a current symbol,
+*              r.i - a regular expression.
+* ------------------------------------------------------------------
+Srch {
+    (e.n) (ALT (CAT (ALT s.1   e.2) e.c) e.a) (e.s) =
+      <Srch (e.n) (ALT (CAT   s.1 e.c) (CAT (ALT e.2) e.c) e.a) (e.s) >;
+    (e.n) (ALT (CAT (ALT (e.1) e.2) e.c) e.a) (e.s) =
+      <Srch (e.n) (ALT (CAT (e.1) e.c) (CAT (ALT e.2) e.c) e.a) (e.s) >;
+    (e.n) (ALT (CAT (ALT          ) e.c) e.a) (e.s) =
+      <Srch (e.n) (ALT e.a) (e.s) >;
+    (e.n) (ALT (CAT (CAT e.1)       e.c) e.a) (e.s) =
+      <Srch (e.n) (ALT (CAT e.1 e.c) e.a) (e.s) >;
+    () (ALT (CAT (ITER e.i) e.c)   e.a) () =
+      <Srch () (ALT (CAT e.c) e.a) ()>;
+    (e.n) (ALT (CAT (ITER e.i) e.c) e.a) (e.s) =
+      <Srch (e.n) (ALT (CAT e.c) (CAT e.i (NITER e.i) e.c) e.a) (e.s)>;
+    (e.n) (ALT (CAT (NITER e.i) e.c) e.a) (e.s) =
+      <Srch (e.n) (ALT e.a) (e.s)>;
+    () (ALT (CAT ) e.a) () = (() (T));
+    (e.n) (ALT (CAT s.x e.c) e.a) (s.y) =
+      <Srch ( <Add_en ( (s.x) (CAT <ReNITER e.c>)) e.n > )
+            (ALT e.a) (s.y) >;
+    (e.n) (ALT (CAT e.c) e.a) (e.s) = <Srch (e.n) (ALT e.a) (e.s) >;
+    ()  (ALT) ()    = (() (F));
+    (e.n) (ALT) (s.x) =  e.n ;
+      }
+
+* ---------------------------------------------
+Add_en  {
+       ((s.x) (e.Exp1)) e.1 ((s.x) (ALT e.2)) e.3 =
+                        e.1 ((s.x) (ALT <Add_en1 (e.Exp1) e.2> )) e.3;
+       ((s.x) (e.Exp1)) e.1 = ((s.x) (ALT (e.Exp1)) ) e.1;
+        }
+
+Add_en1 {
+          (e.1) e.2 (e.1) e.3 = e.2 (e.1) e.3 ;
+          (e.1) e.2           = e.2 (e.1) ;
+        }
+
+ReNITER {
+        (NITER e.i) e.x = (ITER e.i) <ReNITER e.x>;
+        s.a e.x         = s.a <ReNITER e.x>;
+        (e.a) e.x       = (e.a) <ReNITER e.x>;
+                        = ;
+        }
+* ------------------------------------------
+RegeMin  {
+    e.1 =  <ReMin  ( <Pre <Pre1 e.1>> ) > ;
+         }
+
+Pre1 {
+     (ALT (CAT e.1)) = (ALT (CAT e.1));
+          (CAT e.1)  = (ALT (CAT e.1));
+               e.1   = (ALT (CAT e.1));
+     }
+
+Pre  {
+      e.1 = <Br 'zam=' 1 >
+            <Cod <Rege1 e.1>>;
+     }
+
+Cod   {
+      ((e.1) '=' e.2) e.5 = ( <Zam (e.1)> '=' <Cod1 e.2> ) <Cod e.5>;
+       = ;
+      }
+
+Cod1 {
+      ((t.a) (e.1)) e.5 = (t.a <Zam (e.1)>) <Cod1 e.5>;
+      (()    (e.1)) e.5 = (EMPTY e.1) <Cod1 e.5>;
+         = ;
+     }
+
+Zam  {
+      e.1 = <Zam1 e.1 <Dg 'zam' >>;
+     }
+
+Zam1 {
+      (e.1) s.n e.5 ((e.1) s.k) e.6 = s.k
+                  <Br 'zam=' s.n e.5 ((e.1) s.k) e.6 >;
+      (e.1) s.n e.5                = s.n
+                  <Br 'zam=' <Add (s.n) 1> e.5 ( (e.1) s.n) >;
+     }
+
+* ------------------------------------------------------------------
+*    A predicate: to compare two finite automata.
+*    <ReEq   ( ) ((s.a s.b)) (Automat 1) (Automat 2) > ==> T | F
+*    , where s.a , s.b - numbers of start's nodes of the automata.
+* ------------------------------------------------------------------
+ReEq  {
+      F e.1                 = F ;
+      (e.1) ( ) (e.3) (e.4) = T ;
+      (e.1) ((s.a s.b) e.0) (e.3 (s.a '=' e.4) e.5)
+                            (e.6 (s.b '=' e.7) e.8) =
+                <ReEq  <ReEq1 (e.1 (s.a s.b)) (e.0) (e.4) (e.7) >
+                            (e.3 (s.a '=' e.4) e.5)
+                            (e.6 (s.b '=' e.7) e.8) >;
+     }
+
+ReEq1 {
+      (e.1) (e.2) ( ) ( ) = (e.1) (e.2) ;
+      (e.1) (e.2) ((s.a s.b) e.3) (e.4 (s.a s.c) e.5) =
+                <ReEq1  <Dob (s.b s.c) (e.1) (e.2)> (e.3) (e.4 e.5) >;
+      F e.1 = F e.1 ;
+      e.1   = F e.1 ;
+      }
+
+Dob  {
+     (F F) (e.1) (e.2) =   (e.1) (e.2);
+     (T T) (e.1) (e.2) =   (e.1) (e.2);
+     (T F) (e.1) (e.2) = F (e.1) (e.2);
+     (F T) (e.1) (e.2) = F (e.1) (e.2);
+     (s.b s.c) (e.1 (s.b s.c) e.2) (e.3) = (e.1 (s.b s.c) e.2) (e.3);
+     (s.b s.c) (e.1) (e.2 (s.b s.c) e.4) = (e.1) (e.2 (s.b s.c) e.4);
+     (s.b s.c) (e.1) (e.2) = (e.1) (e.2 (s.b s.c));
+     }
+
+* ------------------------------------------------------------------
+*    Construction of a minimal automat.
+*    <ReMin  Automat > 
+*    Examples of automata:
+*      (1 '=' ('1' 2) ('2' 3) ('3' 1) (() F) )
+*      (2 '=' ('1' 3) ('2' 2) (() T) )
+* ------------------------------------------------------------------
+ReMin  {
+       (e.1) = <ReEnd <ReMin1 (<Spis  1 <Cp 'zam' >>) (e.1)  >>;
+       }
+
+ReEnd  {
+         (s.a '=' e.1) e.2 = <ReEnd1 s.a e.1> <ReEnd e.2>;
+          = ;
+       }
+
+ReEnd1 {
+        s.a (EMPTY  s.c) e.1 = (<SYMB1 s.a> EMPTY <SYMB1 s.c>)
+                           <ReEnd1 s.a e.1>;
+        s.a (s.b s.c) e.1 = (<SYMB1 s.a> s.b <SYMB1 s.c>)
+                           <ReEnd1 s.a e.1>;
+        s.a = ;
+       }
+
+SYMB1 { T = T ;
+        F = F ;
+        s.a = <Implode 'Q' <Symb s.a>>;
+      }
+
+Spis  {
+         s.n s.n e.1 = ;
+         s.n s.m e.1 = s.n <Spis <Add (s.n) 1> s.m >;
+      }
+
+ReMin1 {
+        (s.a e.Sp) (e.Aut) = <ReMin2 ((s.a)) (() e.Sp) (e.Aut) >;
+       }
+
+ReMin2  {
+     (e.1 (s.a e.2)) ((e.3) s.b e.4) (e.Aut) =
+                  <ReMin3
+                        <ReEq () ((s.a s.b)) (e.Aut) (e.Aut)>
+                        (e.1 (s.a e.2)) ((e.3) s.b e.4) (e.Aut)
+                        >;
+    (e.1 (e.2)) ((       )) (e.Aut) = <ReMin9 (e.1 (e.2)) (e.Aut) >;
+    (e.1 (e.2)) ((s.b e.3)) (e.Aut) = 
+                 <ReMin2 (e.1 (e.2) (s.b)) (() e.3) (e.Aut)>;
+       }
+
+ReMin3 {
+      T (e.1 (s.a e.2)) ((e.3) s.b e.4) (e.Aut) = <ReMin2
+                           (e.1 (s.a e.2 s.b)) ((e.3) e.4) (e.Aut) >;
+      F (e.1 (s.a e.2)) ((e.3) s.b e.4) (e.Aut) = <ReMin2
+                           (e.1 (s.a e.2)) ((e.3 s.b) e.4) (e.Aut) >;
+      }
+
+ReMin9 {
+   (e.1) (e.Aut) =  <ReMin8 (e.1) (e.Aut) >;
+       }
+
+ReMin8  {
+        (e.1) () = ;
+        (e.1 (s.a e.2) e.3) ((s.a '=' e.4) e.5) =
+                         (s.a '=' <ZamMin (e.1 (s.a e.2) e.3) e.4 > )
+                         <ReMin8 (e.1 (s.a e.2) e.3) (e.5) > ;
+        (e.1) ((e.4) e.5) = <ReMin8 (e.1) (e.5)>;
+        }
+
+ZamMin {
+        (e.1 (s.c e.2) e.3)         (s.b s.c) e.7 = (s.b s.c)
+                              <ZamMin (e.1 (s.c e.2) e.3) e.7 >;
+        (e.1 (s.a e.2 s.c e.3) e.4) (s.b s.c) e.7 = (s.b s.a)
+                              <ZamMin (e.1 (s.a e.2 s.c e.3) e.4) e.7 >;
+        (e.1) = ;
+        (e.1) (e.2) e.3 = (e.2) <ZamMin (e.1) e.3>;
+       }

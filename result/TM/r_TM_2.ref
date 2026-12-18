@@ -1,0 +1,116 @@
+***************************************************************************
+* This file was created at Thu Dec 17 04:06:44 2026
+* Here is a residual program of the last supercompilation by the SCP4.
+* A task from Gmst.mst was supercompiled.
+* The residual program is in Refal5.
+* You have to change the parametrs of the calls of Gmst with data,
+*          as well as to choose a call to run.
+* Please, be carefull: 
+*         a) the order of the parametrs can be incorrect;
+***************************************************************************
+
+/*
+$ENTRY Go {
+ = <Prout <Gmst1 e.1 >> ;
+}
+*/
+
+* InputFormat: <Gmst1 e.1 >
+Gmst1 {
+ ((Instruction (CurrState e.103 ) e.102 ) e.101 ) ((State ) s.106 ) ((LeftTape 
+) e.107 ) ((Symbol ) e.109 ) ((RightTape ) e.111 ) e.1  = <F8 (e.1 ) (e.101 
+) (e.102 ) (e.103 ) s.106 (e.107 ) (e.109 ) e.111 > ;
+}
+
+* InputFormat: <F32 (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.134 
+*) (e.135 ) (e.136 ) (e.137 ) s.138 (e.139 ) (e.140 ) (e.141 ) (e.142 ) e.143 
+*>
+F32 {
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) () (e.135 ) (e.136 
+) (e.137 ) s.138 (((Instruction (CurrState e.148 ) (CurrSymb e.149 ) (NextSymb 
+                      e.150 ) (NextState e.151 ) (Movement e.152 )) e.146 
+                    ) e.139 ) (e.140 ) (e.141 ) (e.142 ) e.143  = <F32 (
+e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.148 ) (e.135 ) (
+e.136 ) (e.137 ) s.138 (e.146 ) (e.150 ) (e.151 ) (e.152 ) e.149 > ;
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (s.138 ) (e.135 )
+ (s.155 ) (e.137 ) s.138 (((Instruction (CurrState e.160 ) (CurrSymb e.161 
+                              ) (NextSymb e.162 ) (NextState e.163 ) (Movement 
+e.164 )) e.158 ) e.139 ) (e.140 ) (e.141 ) (e.142 )  = <F32 (e.128 ) (e.129 
+) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.160 ) (e.135 ) (s.155 ) (e.137 
+) s.138 (e.158 ) (e.162 ) (e.163 ) (e.164 ) e.161 > ;
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (s.138 ) (((Nod )
+ e.169 ) e.135 ) (s.155 ) (((Nod ) ((Cell ) s.174 ) e.167 ) e.137 ) s.138 
+(e.139 ) (e.140 ) (s.184 ) (right ) s.155  = <F8 () (e.133 ) ((CurrSymb 
+                                              e.129 ) (NextSymb e.130 ) 
+(NextState e.131 ) (Movement e.132 )) (e.128 ) s.184 (((Nod ) ((Cell ) <S2 
+e.140 >) ((Nod ) e.169 ))) (s.174 ) <S1 (e.137 ) e.167 >> ;
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (s.138 ) (((Nod )
+ ((Cell ) s.182 ) e.177 ) e.135 ) (s.155 ) (((Nod ) e.175 ) e.137 ) s.138 
+(e.139 ) (e.140 ) (s.201 ) (left ) s.155  = <F8 () (e.133 ) ((CurrSymb e.129 
+                                             ) (NextSymb e.130 ) (NextState 
+e.131 ) (Movement e.132 )) (e.128 ) s.201 (<S4 (e.135 ) e.177 >) (s.182 
+) ((Nod ) ((Cell ) <S3 e.140 >) ((Nod ) e.175 ))> ;
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (s.138 ) (e.135 )
+ (s.155 ) (e.137 ) s.138 (((Instruction (CurrState e.221 ) (CurrSymb e.222 
+                              ) (NextSymb e.223 ) (NextState e.224 ) (Movement 
+e.225 )) e.219 ) e.139 ) (e.140 ) (e.141 ) (e.142 ) s.157  = <F32 (e.128 
+) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.221 ) (e.135 ) (s.155 
+) (e.137 ) s.138 (e.219 ) (e.223 ) (e.224 ) (e.225 ) e.222 > ;
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (s.138 ) (e.135 )
+ (s.155 ) (e.137 ) s.138 (((Instruction (CurrState e.230 ) (CurrSymb e.231 
+                              ) (NextSymb e.232 ) (NextState e.233 ) (Movement 
+e.234 )) e.228 ) e.139 ) (e.140 ) (e.141 ) (e.142 ) e.143  = <F32 (e.128 
+) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.230 ) (e.135 ) (s.155 
+) (e.137 ) s.138 (e.228 ) (e.232 ) (e.233 ) (e.234 ) e.231 > ;
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (s.145 ) (e.135 )
+ (e.136 ) (e.137 ) s.138 (((Instruction (CurrState e.239 ) (CurrSymb e.240 
+                              ) (NextSymb e.241 ) (NextState e.242 ) (Movement 
+e.243 )) e.237 ) e.139 ) (e.140 ) (e.141 ) (e.142 ) e.143  = <F32 (e.128 
+) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.239 ) (e.135 ) (e.136 
+) (e.137 ) s.138 (e.237 ) (e.241 ) (e.242 ) (e.243 ) e.240 > ;
+ (e.128 ) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.134 ) (e.135 )
+ (e.136 ) (e.137 ) s.138 (((Instruction (CurrState e.248 ) (CurrSymb e.249 
+                              ) (NextSymb e.250 ) (NextState e.251 ) (Movement 
+e.252 )) e.246 ) e.139 ) (e.140 ) (e.141 ) (e.142 ) e.143  = <F32 (e.128 
+) (e.129 ) (e.130 ) (e.131 ) (e.132 ) (e.133 ) (e.248 ) (e.135 ) (e.136 
+) (e.137 ) s.138 (e.246 ) (e.250 ) (e.251 ) (e.252 ) e.249 > ;
+}
+
+* InputFormat: <F8 (e.1 ) (e.101 ) (e.102 ) (e.103 ) s.106 (e.107 ) (e.109 
+*) e.111 >
+F8 {
+ (e.1 ) (e.101 ) (e.102 ) (e.103 ) stop (e.107 ) (e.109 ) e.111  = ((tm 
+) ((LeftTape ) e.107 ) ((Symbol ) e.109 ) ((RightTape ) e.111 )) ;
+ () (e.101 ) ((CurrSymb e.113 ) (NextSymb e.114 ) (NextState e.115 ) (Movement 
+              e.116 )) (e.103 ) s.106 (e.107 ) (e.109 ) e.111  = <F32 (e.103 
+) (e.113 ) (e.114 ) (e.115 ) (e.116 ) (e.101 ) (e.103 ) (e.107 ) (e.109 
+) (e.111 ) s.106 (e.101 ) (e.114 ) (e.115 ) (e.116 ) e.113 > ;
+}
+
+* InputFormat: <S4 (e.135 ) e.177 >
+S4 {
+ ()  = ;
+ (e.135 ) ((Nod ) e.212 ) e.177  = ((Nod ) e.212 ) ;
+}
+
+* InputFormat: <S3 e.140 >
+S3 {
+  = ;
+ s.206  = s.206 ;
+ e.140  = ;
+}
+
+* InputFormat: <S2 e.140 >
+S2 {
+  = ;
+ s.194  = s.194 ;
+ e.140  = ;
+}
+
+* InputFormat: <S1 (e.137 ) e.167 >
+S1 {
+ ()  = ;
+ (e.137 ) ((Nod ) e.189 ) e.167  = ((Nod ) e.189 ) ;
+}
+
+****************************** The End ************************************

@@ -1,0 +1,6 @@
+* probe.ref — печать термового представления входа (кодировка XmlRef5+DtdRef5).
+$EXTRN REF_XML ;
+$EXTRN DtdRef5, XmlRef5;
+   $ENTRY GO {
+ = <Open 'r' 3 <Arg 2>>
+        <Prout <XmlRef5 3 (<DtdRef5 (<Arg 1>)>) Word>> ; }
