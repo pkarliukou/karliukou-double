@@ -1,5 +1,7 @@
 # karliukou-double
 
+[![CI](https://github.com/pkarliukou/karliukou-double/actions/workflows/ci.yml/badge.svg)](https://github.com/pkarliukou/karliukou-double/actions/workflows/ci.yml)
+
 **Воспроизведение суперкомпиляции двойной интерпретации + инструменты верифицированной кодогенерации (2026)**
 
 > EN: Replication of *«Supercompilation of Double Interpretation. (How One Hour of

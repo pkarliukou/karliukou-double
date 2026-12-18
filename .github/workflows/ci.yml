@@ -1,0 +1,57 @@
+name: CI
+
+# Судья стенда karliukou-double: каждый push проверяется байт-в-байт
+# против эталонов 2001 г. и golden-набора. Легаси-тулчейн SCP4/Refal-5
+# НЕ требуется — только python3 (stdlib) и gcc.
+#
+# reference_2001 клонируется из соседнего публичного репозитория
+# karliukou-legacy-archive (скрипты ищут его по пути dirname(repo)/...).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: СУДЬЯ — selftest / verify / golden / matrix / pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout стенда
+        uses: actions/checkout@v4
+
+      - name: Checkout первоисточников (reference_2001)
+        run: git clone --depth 1 https://github.com/pkarliukou/karliukou-legacy-archive.git ../karliukou-legacy-archive
+
+      - name: Инструменты
+        run: python3 --version && gcc --version | head -1
+
+      - name: MCP-сессия агента (ожидается 18/18)
+        run: python3 bench/refal2c/mcp_selftest.py
+
+      - name: Сверка с эталоном 2001 и таблицами статьи (verify.sh)
+        run: sh verify.sh
+
+      - name: Golden-набор 1000 пар (ожидается 0 расхождений)
+        run: |
+          python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
+            --entry Gmst1 --style content > "$RUNNER_TEMP/gen_r2.c"
+          gcc -O2 -o "$RUNNER_TEMP/gen_r2" "$RUNNER_TEMP/gen_r2.c" -lpthread
+          python3 bench/golden.py check --binary "$RUNNER_TEMP/gen_r2" \
+            --manifest golden/manifest.jsonl
+
+      - name: Байт-матрица семейств 2001 (ожидается «ВСЁ СОШЛОСЬ»)
+        # fam/matrix.py не ставит ненулевой exit-код при провале —
+        # страховка grep'ом по итоговой строке.
+        run: |
+          python3 bench/fam/matrix.py | tee "$RUNNER_TEMP/matrix.out"
+          grep -q "ИТОГ: ВСЁ СОШЛОСЬ" "$RUNNER_TEMP/matrix.out"
+
+      - name: Агентный контур generate→build→verify→bench (ожидается 12/12)
+        run: python3 bench/pipeline.py --all
