@@ -2,97 +2,103 @@
 
 [![CI](https://github.com/pkarliukou/karliukou-double/actions/workflows/ci.yml/badge.svg)](https://github.com/pkarliukou/karliukou-double/actions/workflows/ci.yml)
 
-**Воспроизведение суперкомпиляции двойной интерпретации + инструменты верифицированной кодогенерации (2026)**
+> 🇷🇺 Русская версия: [README.ru.md](README.ru.md)
 
-> EN: Replication of *«Supercompilation of Double Interpretation. (How One Hour of
-> the Machine's Time Can Be Turned to One Second)»* (Karliukou & Nemytykh, 2002),
-> brought to engineering: a residual→C code generator, a byte-oracle verification
-> harness with an energy column, an LLM-candidate acceptance loop (tier3), and an
-> MCP server so coding agents can use it all. © Pavel Karliukou, 2026.
-> Code: **Apache-2.0** · research docs: **CC BY 4.0** — see `LICENSE` / `NOTICE`.
+**Replication of the supercompilation of double interpretation, brought to engineering — plus verified code-generation tooling (2026)**
 
-## История (2 минуты)
+A replication of *«Supercompilation of Double Interpretation. (How One Hour of
+the Machine's Time Can Be Turned to One Second)»* (Karliukou & Nemytykh, 2002),
+carried through to engineering practice: a residual→C code generator, a
+byte-oracle verification harness with an energy column, an LLM-candidate
+acceptance loop (tier3), and an MCP server so coding agents can use it all.
+© Pavel Karliukou, 2026. Code: **Apache-2.0** · research docs: **CC BY 4.0** —
+see `LICENSE` / `NOTICE` / `LICENSE-POLICY.md`.
 
-Статья 2002 г. показала: суперкомпиляция двойной интерпретации превращает
-**«час машинного времени в секунду»** (×3777 шагов абстрактной машины).
-Этот стенд воспроизводит результат до цифры и доводит его до инженерии:
-остатки SCP4 компилируются в C, сверяются байт-в-байт с эталоном, замеряются
-в **кВт·ч на миллион трансформаций**, а кандидаты «прямого кода» (в т.ч. от LLM)
-проходят строгую приёмку в петле generate → check → repair.
+## The story in two minutes
 
-## Результаты (измерено на этом стенде)
+The 2002 paper showed that supercompilation of double interpretation turns
+**"one hour of machine time into one second"** (×3777 on abstract-machine
+steps). This stand replicates that result to the digit and carries it into
+engineering: SCP4 residuals are compiled to C, byte-compared against
+reference oracles, measured in **kWh per million transformations**, and
+"direct code" candidates (including LLM-generated ones) pass a strict
+acceptance loop: generate → check → repair.
 
-| Показатель | Значение |
+## Results (measured on this stand)
+
+| Metric | Value |
 |---|---|
-| Шаги: остаток vs двойная интерпретация | **×3777** (Т8 — сходится с публикацией 2002 г.) |
-| Wall-clock: остаток vs двойная интерпретация | **×1063** (n=64) |
-| Генератор `refal2c` (`.ref → C`) | детерминирован (SHA), байт-сверка **6/6** (n=16…2048) |
-| Tier-3: LLM-кандидат прямого кода | **ACCEPTED ×4861** к базе (2 итерации; порог приёмки ×10) |
-| Энергия слоя | 95 → 0.09 кВт·ч/млн трансформаций («час→секунда» по кВт·ч) |
+| Steps: residual vs double interpretation | **×3777** (Table 8 — matches the 2002 publication) |
+| Wall-clock: residual vs double interpretation | **×1063** (n=64) |
+| Generator `refal2c` (`.ref → C`) | deterministic (SHA), byte-check **6/6** (n=16…2048) |
+| Tier-3: LLM candidate for direct code | **ACCEPTED ×4861** over the baseline (2 iterations; acceptance threshold ×10) |
+| Energy per layer | 95 → 0.09 kWh per million transformations ("hour→second" measured in kWh) |
 
-> **Сноска к ×4861:** ускорение к базовому генератору (Refal-5, 83 мс на
-> трансформацию), **не** к ручному C-коду; ручному C соответствуют ×100–500 —
-> см. `BAKEOFF.md` (§1) и `REALISTIC_FIGURES.md`.
+> **Note on ×4861:** speedup over the *baseline generator* (Refal-5, 83 ms per
+> transformation), **not** over hand-written C; hand-written C gives ×100–500 —
+> see `BAKEOFF.md` (§1) and `REALISTIC_FIGURES.md`.
 
-## Структура
+## Structure
 
-- `bench/` — эталонная машина Тьюринга (`tm_interp.py`), C-прототипы (`resid_c/`),
-  генератор `refal2c/` (`.ref → C`, см. его README), `tier3/` (петля приёмки
-  LLM-кандидатов), `agent_tool.py` + `mcp_server.py` (инструменты LLM-агентов)
-- `examples/` — входы `TMg<n>.xml` (задача «P → QQ»)
-- `out/sc_time/` — золотые эталоны вывода `s2_*.xml`, замеры `bakeoff_2026.json`
-- `result/TMDoublePQ/` — остатки SCP4 (`r_TMDoublePQ*.ref`)
-- документы: `BAKEOFF.md` (сравнение с рынком + энергоколонка),
-  `REALISTIC_FIGURES.md` (честные цифры), `SPEEDUP_3600.md` («час→секунда»),
-  `VERIFICATION.md` (протокол независимого подтверждения: Tier A ~5 мин,
-  Tier B — полная пересборка тулчейна ~40 мин),
-  `AGENTS.md` (инструменты агентов, Copilot/MCP),
+- `bench/` — reference Turing machine (`tm_interp.py`), C prototypes
+  (`resid_c/`), the `refal2c/` generator (`.ref → C`, see its README),
+  `tier3/` (acceptance loop for LLM candidates), `agent_tool.py` +
+  `mcp_server.py` (LLM-agent tooling)
+- `examples/` — inputs `TMg<n>.xml` (the "P → QQ" task)
+- `out/sc_time/` — golden output oracles `s2_*.xml`, measurements in
+  `bakeoff_2026.json`
+- `result/TMDoublePQ/` — SCP4 residuals (`r_TMDoublePQ*.ref`)
+- documents: `BAKEOFF.md` (market comparison + energy column),
+  `REALISTIC_FIGURES.md` (honest numbers), `SPEEDUP_3600.md`
+  ("hour→second"), `VERIFICATION.md` (independent-verification protocol:
+  Tier A ≈ 5 min, Tier B — full toolchain rebuild ≈ 40 min),
+  `AGENTS.md` (agent tooling, Copilot/MCP),
   `RELATED_WORKS_2000_2005.md`
-  (бизнес- и outreach-документы — в приватном репозитории, по запросу)
+  (business and outreach documents live in a private repository, available
+  on request)
 
-## Быстрый старт
+## Quick start
 
 ```bash
 python3 bench/refal2c/agent_tool.py status
 python3 bench/refal2c/agent_tool.py generate \
     --ref result/TMDoublePQ/r_TMDoublePQ_2.ref --entry Gmst1 --style content --out /tmp/r2.c
 python3 bench/refal2c/agent_tool.py build   --src /tmp/r2.c --out /tmp/r2
-python3 bench/refal2c/agent_tool.py verify  --bin /tmp/r2          # СУДЬЯ: байт-сверка 6/6
+python3 bench/refal2c/agent_tool.py verify  --bin /tmp/r2          # JUDGE: byte-check 6/6
 python3 bench/refal2c/agent_tool.py bench   --bin /tmp/r2 --sizes 16,32,64,256
-python3 bench/refal2c/mcp_selftest.py                              # MCP-сеанс «как у Copilot»: 18/18
+python3 bench/refal2c/mcp_selftest.py                              # MCP session "as with Copilot": 18/18
 python3 bench/refal2c/tier3.py submit --src bench/refal2c/tier3/candidates/cand_v2.c --note demo
 ```
 
-Для LLM-агентов (GitHub Copilot, Cursor, Claude Code): сервер уже описан в
-`.mcp.json` — инструкции в `AGENTS.md`.
+For LLM agents (GitHub Copilot, Cursor, Claude Code): the server is already
+described in `.mcp.json` — instructions in `AGENTS.md`.
 
-## Атрибуция
+## Attribution
 
-Исходная работа: **Karliukou, Nemytykh (2002)**, «Supercompilation of Double
-Interpretation. (How One Hour of the Machine's Time Can Be Turned to One Second)».
-Примеры машин и стили XSLT — из архива авторов. Дистрибутив SCP4, библиотеки
-Refal5 и прочие исходные материалы — в репозитории `karliukou-legacy-archive`
-и остаются под правами их правообладателей. Стенд, инструменты и документы
-2026 г. — © П.Н. Корлюков.
+Original work: **Karliukou, Nemytykh (2002)**, «Supercompilation of Double
+Interpretation. (How One Hour of the Machine's Time Can Be Turned to One
+Second)». Turing-machine examples and XSLT styles come from the authors'
+archive. The SCP4 distribution, Refal-5 libraries and other source materials
+live in the `karliukou-legacy-archive` repository and remain under the rights
+of their holders. The stand, tools and documents of 2026 — © P. N. Karliukou.
 
-## Лицензия
+## License
 
-Двухслойная лицензия (полный текст Apache — в `LICENSE`, границы областей —
-в `LICENSE-POLICY.md`, атрибуция — в `NOTICE`):
+Two-layer licensing (full Apache text in `LICENSE`, area boundaries in
+`LICENSE-POLICY.md`, attribution in `NOTICE`):
 
-- **Код стенда** (`bench/`, `.mcp.json`, скрипты, `.ref`-генератор) —
-  **Apache License 2.0**: свободное использование, изменение и
-  распространение, включая коммерческое, при сохранении уведомлений;
-  включает патентную грантность.
-- **Исследовательские документы** (`README.md`, `BAKEOFF.md`,
+- **Stand code** (`bench/`, `.mcp.json`, scripts, the `.ref` generator) —
+  **Apache License 2.0**: free to use, modify and redistribute, including
+  commercially, with notices preserved; includes a patent grant.
+- **Research documents** (`README.md`, `README.ru.md`, `BAKEOFF.md`,
   `REALISTIC_FIGURES.md`, `SPEEDUP_3600.md`, `AGENTS.md`,
   `RELATED_WORKS_2000_2005.md`) — **CC BY 4.0**
-  (<https://creativecommons.org/licenses/by/4.0/>): свободное
-  использование при указании авторства.
-- **Легаси-материалы** (дистрибутив SCP4, библиотеки Рефал-5,
-  демо-исходники 2001 г., остатки `r_*.ref`, таблицы статьи 2002 г.) —
-  под правами их правообладателей и **не покрываются** лицензиями выше
-  (см. область C в `LICENSE-POLICY.md` и `NOTICE`).
+  (<https://creativecommons.org/licenses/by/4.0/>): free to use with
+  attribution.
+- **Legacy materials** (the SCP4 distribution, Refal-5 libraries, 2001 demo
+  sources, `r_*.ref` residuals, tables of the 2002 paper) — remain under the
+  rights of their holders and are **not** covered by the licenses above
+  (see area C in `LICENSE-POLICY.md` and `NOTICE`).
 
-Коммерческая поддержка, пилоты и эксклюзивные соглашения — по отдельному
-договору: через GitHub Issues данного репозитория.
+Commercial support, pilots and exclusive agreements are arranged separately:
+via GitHub Issues of this repository.

@@ -1,5 +1,10 @@
 # Bake-off 2026: модель дяди против рыночных решений
 
+> 🇬🇧 **Bake-off 2026: uncle's residual vs market solutions.** One task run
+> side by side against what a buyer would actually pick (Saxon, Python loops,
+> hand-written C, more): byte-identical outputs, honest scoreboard that keeps
+> our losses too. © Pavel Karliukou, 2026-12-17. Full text in Russian.
+
 Задача (пункт 3 обсуждения): измерить на **одной и той же задаче** наш остаток
 против того, что реально купил бы рынок. Даже проигрыши — честная карта.
 © Корлюков Павел Николаевич (Pavel Karliukou), 2026-12-17.

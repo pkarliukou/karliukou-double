@@ -1,5 +1,11 @@
 # Реалистичная цифра: wall-clock на современном железе (2026)
 
+> 🇬🇧 **Realistic figure: wall-clock on modern hardware.** ×3777 in steps is a
+> theoretical ceiling; this document gives the honest planning number
+> (~×10 proven today, up to ×1000 as the mechanism's limit) with hardware,
+> method and an energy column. © Pavel Karliukou, 2026-12-17.
+> Full text in Russian.
+
 Задача: не гнаться за «скоростью света» (×3777 по шагам — предельный случай), а дать
 **реалистичную цифру для практического планирования** на современном железе.
 © Корлюков Павел Николаевич (Pavel Karliukou), 2026-12-17.

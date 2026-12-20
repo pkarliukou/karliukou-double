@@ -1,5 +1,10 @@
 # SPEEDUP_3600 — буквальное воспроизведение работы дяди
 
+> 🇬🇧 **Literal replication of the 2002 paper.** Table 8 reproduced digit by
+> digit, residual programs byte-identical, growth formula exact on
+> n = 2…2048. © 2026, replication by Pavel Karliukou; original scheme by
+> A. V. Karliukou & A. P. Nemytykh (2000–2002). Full text in Russian.
+
 **Работа:** Aliaksandr Karliukou (Alexandr Korlyukov), Andrei P. Nemytykh.
 *«Supercompilation of Double Interpretation. (How One Hour of the Machine's Time Can Be Turned to One Second)»*, 2002.
 Первоисточники: `Karliukou_Nemytykh.pdf` (статья), `demo_scp4xslt.zip` (исходники демонстрации, 26.12.2001), суперкомпилятор SCP4 (А.П. Немытых, пакет 25.09.2000).

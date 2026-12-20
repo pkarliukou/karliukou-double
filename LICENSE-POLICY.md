@@ -34,8 +34,9 @@ Copyright © 2026 Pavel Karliukou (Корлюков Павел Николаев�
 Область применения: исследовательские и технические документы стенда,
 включая (но не ограничиваясь):
 
-    README.md, BAKEOFF.md, REALISTIC_FIGURES.md, SPEEDUP_3600.md,
-    AGENTS.md, RELATED_WORKS_2000_2005.md, bench/refal2c/README.md,
+    README.md, README.ru.md, BAKEOFF.md, REALISTIC_FIGURES.md,
+    SPEEDUP_3600.md, AGENTS.md, RELATED_WORKS_2000_2005.md,
+    VERIFICATION.md, VERIFICATION.ru.md, bench/refal2c/README.md,
     bench/rapl/PROTOCOL.md и другие исследовательские заметки стенда
 
 Для этих материалов правообладатель предоставляет свободную лицензию

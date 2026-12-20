@@ -1,214 +1,225 @@
-# VERIFICATION — независимое подтверждение воспроизведения
+# VERIFICATION — independent confirmation of the replication
 
-> EN: **Independent verification protocol.** Two tiers: **Tier A** (~5 min, no
-> legacy toolchain — byte-oracle checks against the 2001 references and the
-> 2026 golden set) and **Tier B** (~40 min, full rebuild of the original
-> SCP4/Refal-5 toolchain from botik.ru and a from-scratch rerun of the 2001
-> experiments). Everything needed is public; no contact with the author is
-> required. Report template in §5.
+> 🇷🇺 Русская версия: [VERIFICATION.ru.md](VERIFICATION.ru.md)
 
-Этот документ — протокол для **второго человека на второй машине**. Все
-компоненты публичны: два репозитория GitHub и дистрибутивы с botik.ru.
-С автором переписываться не нужно. Соответствует P1-п.7 плана развития стенда.
+**Independent verification protocol.** Two tiers: **Tier A** (~5 min, no
+legacy toolchain — byte-oracle checks against the 2001 references and the
+2026 golden set) and **Tier B** (~40 min, full rebuild of the original
+SCP4/Refal-5 toolchain from botik.ru and a from-scratch rerun of the 2001
+experiments). Everything needed is public; no contact with the author is
+required. Report template in §5.
 
-## 1. Что утверждается (claims)
+This document is a protocol for **a second person on a second machine**.
+All components are public: two GitHub repositories and distributions from
+botik.ru. You do not need to correspond with the author. It corresponds to
+item P1-7 of the stand's development plan.
 
-| # | Утверждение | Проверяется |
+> Note: judge scripts (`verify.sh`, `collect_stats.py`, `fam/matrix.py`)
+> print their verdicts in Russian; expected strings are quoted verbatim
+> below. All commands and file contents are language-neutral.
+
+## 1. What is claimed
+
+| # | Claim | Checked by |
 |---|---|---|
-| C1 | Таблица 8 статьи 2002 воспроизведена до цифры: TMDoublePQ **1 960 475 / 519 / 3777.4**, все 10 чисел шагов и все 5 Kstep | Tier A + B |
-| C2 | Остатки SCP4 (первый и второй проход) байт-в-байт совпадают с эталоном 2001 г. | Tier A + B |
-| C3 | Формула роста остатка **2·n² + 7** точна на всех размерах n = 2…2048 | Tier A |
-| C4 | Стенд 2026 (генератор `refal2c`, golden 1000 пар, конвейер агента) детерминирован и воспроизводим | Tier A |
-| C5 | Полный конвейер дяди (5 семейств × 2 прохода SCP4) пере-запускается на оригинальном тулчейне 2000/2023 гг. и даёт те же числа | **Tier B** |
+| C1 | Table 8 of the 2002 paper reproduced to the digit: TMDoublePQ **1,960,475 / 519 / 3777.4**, all 10 step counts and all 5 Kstep values | Tier A + B |
+| C2 | SCP4 residuals (first and second pass) are byte-identical to the 2001 references | Tier A + B |
+| C3 | The residual growth formula **2·n² + 7** is exact for all sizes n = 2…2048 | Tier A |
+| C4 | The 2026 stand (the `refal2c` generator, the 1000-pair golden set, the agent pipeline) is deterministic and reproducible | Tier A |
+| C5 | The full original pipeline (5 families × 2 SCP4 passes) reruns on the 2000/2023 toolchain and yields the same numbers | **Tier B** |
 
-## 2. Tier A — быстрая проверка (~5 минут)
+## 2. Tier A — quick check (~5 minutes)
 
-Требуется: `python3` (stdlib), `gcc`, `git`. Тулчейн SCP4/Refal-5 **не нужен**.
+Requires: `python3` (stdlib), `gcc`, `git`. The SCP4/Refal-5 toolchain is
+**not** required.
 
 ```sh
 git clone https://github.com/pkarliukou/karliukou-double.git
 git clone https://github.com/pkarliukou/karliukou-legacy-archive.git
 cd karliukou-double
 
-python3 bench/refal2c/mcp_selftest.py        # ожидается: 18/18 PASS
-sh verify.sh                                 # ожидается: VERIFY OK
-python3 bench/fam/matrix.py | tail -1        # ожидается: ИТОГ: ВСЁ СОШЛОСЬ
-python3 bench/pipeline.py --all | tail -1    # ожидается: ACCEPTED (12/12)
+python3 bench/refal2c/mcp_selftest.py        # expected: 18/18 PASS
+sh verify.sh                                 # expected: VERIFY OK
+python3 bench/fam/matrix.py | tail -1        # expected: ИТОГ: ВСЁ СОШЛОСЬ ("TOTAL: EVERYTHING MATCHES")
+python3 bench/pipeline.py --all | tail -1    # expected: ACCEPTED (12/12)
 
-# golden-набор 1000 пар:
+# golden set of 1000 pairs:
 python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
     --entry Gmst1 --style content > /tmp/gen_r2.c
 gcc -O2 -o /tmp/gen_r2 /tmp/gen_r2.c -lpthread
 python3 bench/golden.py check --binary /tmp/gen_r2 \
-    --manifest golden/manifest.jsonl         # ожидается: проверено 1000, расхождений 0
+    --manifest golden/manifest.jsonl         # expected: 1000 checked, 0 mismatches
 ```
 
-Клон `karliukou-legacy-archive` **обязателен** рядом: `collect_stats.py`
-ищет `reference_2001` в соседнем каталоге.
+The `karliukou-legacy-archive` clone **must sit next to** the stand:
+`collect_stats.py` looks for `reference_2001` in the sibling directory.
 
-**Что доказывает Tier A:** все опубликованные артефакты внутренне
-непротиворечивы и байт-точны относительно эталонов 2001 г. и golden-набора.
-**Что НЕ доказывает:** пересборку самого SCP4 из исходников (это Tier B).
+**What Tier A proves:** all published artifacts are internally consistent
+and byte-exact against the 2001 references and the golden set.
+**What it does NOT prove:** rebuilding SCP4 itself from sources (that is
+Tier B).
 
-Тот же набор гоняется в CI на каждый push (бейдж в шапке README).
+The same suite runs in CI on every push (badge in the README header).
 
-## 3. Tier B — полное воспроизведение (~40 минут)
+## 3. Tier B — full replication (~40 minutes)
 
-Проверено end-to-end [дата: 2026-12-18] на чистой машине: от скачивания
-дистрибутивов до `VERIFY OK`. Требуется: Linux x86_64, `gcc`, `make`,
-`python3`, `git`, `unzip`, сеть.
+Validated end-to-end [date: 2026-12-18] on a clean machine: from downloading
+the distributions to `VERIFY OK`. Requires: Linux x86_64, `gcc`, `make`,
+`python3`, `git`, `unzip`, network access.
 
-### 3.1 Тулчейн (оригинальные дистрибутивы, доступны)
+### 3.1 Toolchain (original distributions, publicly available)
 
-| Компонент | URL | Версия |
+| Component | URL | Version |
 |---|---|---|
-| Refal-5 (исходники) | `http://www.botik.ru/pub/local/scp/refal5/ref5_231220.zip` | 20.12.2023 |
-| SCP4 (исходники) | `http://www.botik.ru/pub/local/scp/refal5/scp4_000925.zip` | 25.09.2000 |
+| Refal-5 (sources) | `http://www.botik.ru/pub/local/scp/refal5/ref5_231220.zip` | 20.12.2023 |
+| SCP4 (sources) | `http://www.botik.ru/pub/local/scp/refal5/scp4_000925.zip` | 25.09.2000 |
 
-### 3.2 Сборка Refal-5
+### 3.2 Building Refal-5
 
 ```sh
 unzip ref5_231220.zip && cd ref5_231220
 cp makefile.lin makefile
-# Порт-фикс №3: gcc ≥ 14 сделал старые ошибки типов fatal:
+# Port fix #3: gcc ≥ 14 turned the old type errors fatal:
 make -j4 CC="gcc -Wno-implicit-function-declaration -Wno-implicit-int \
   -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-return-mismatch"
-# Проверка: ./refgo без аргументов печатает справку
+# Check: ./refgo with no arguments prints help
 ```
 
-### 3.3 Сборка SCP4
+### 3.3 Building SCP4
 
 ```sh
 unzip scp4_000925.zip -d scp4 && cd scp4
-# Порт-фикс №1 (SPEEDUP §2): CRLF → LF, иначе refc 2023 отвергает \r
+# Port fix #1 (SPEEDUP §2): CRLF → LF, otherwise refc 2023 rejects \r
 grep -rlI $'\r' . | xargs -r sed -i 's/\r$//'
 
-export PATH=../ref5/ref5_231220:$PATH     # refgo/refc из 3.2
-refc install && refgo install linux        # генерирует обёртки и main_scp.ref
-refc key && refc main_scp                 # ядро диспетчера
+export PATH=../ref5/ref5_231220:$PATH     # refgo/refc from 3.2
+refc install && refgo install linux        # generates wrappers and main_scp.ref
+refc key && refc main_scp                 # dispatcher core
 
-# Порт-фикс №4 (обнаружен при независимой сборке): в источниках 2000 г.
-# $EXTRN-декларации противоречат собственным определениям — refc 2023
-# отклоняет (error 201), refc 2000 прощал. Убираем 3 избыточные строки
-# (семантика не меняется: функции определены в том же файле):
+# Port fix #4 (found during this independent build): in the 2000 sources
+# $EXTRN declarations contradict the file's own definitions — refc 2023
+# rejects them (error 201), refc 2000 tolerated it. Remove 3 redundant
+# lines (semantics unchanged: the functions are defined in the same file):
 sed -i 's/^\$EXTRN Xxin, OutDir, InpDir;/$EXTRN OutDir, InpDir;/'        inref4.ref
 sed -i 's/^\$EXTRN InrForm, NewFun, SaveExec;/$EXTRN InrForm, SaveExec;/' inref4.ref
 sed -i 's/^\$EXTRN Drive, Scp4, Mu-Comp1;/$EXTRN Drive, Mu-Comp1;/'       scp4.ref
 
-# Компиляция компонентов (по линковочным спекам main_scp.ref):
+# Compile the components (per the link specs in main_scp.ref):
 for m in inref4 difful4 diskout4 inform key warning \
          mst redund cgr54 scp4 access analyse basic comparet \
          drive final global reflib trace warning; do
   refc $m || echo "FAIL $m"
 done
-# tolower.ref НЕ компилируется (парсер-ошибка) и НЕ нужен: его нет
-# ни в одной спеке Scp/Mst/Inref/Redund/Cgr54.
+# tolower.ref does NOT compile (parser error) and is NOT needed: it appears
+# in none of the Scp/Mst/Inref/Redund/Cgr54 specs.
 ```
 
-### 3.4 Сборка стенда (merged-layout: стенд + архив)
+### 3.4 Building the stand (merged layout: stand + archive)
 
 ```sh
 git clone https://github.com/pkarliukou/karliukou-double.git
 git clone https://github.com/pkarliukou/karliukou-legacy-archive.git
 cd karliukou-double
-# скрипты дяди и интерпретаторы — из архива (лежат там после разделения репо):
+# uncle's scripts and interpreters — from the archive (they live there
+# after the repositories were split):
 cp ../karliukou-legacy-archive/vt_scp.sh ../karliukou-legacy-archive/vt_16.sh \
    ../karliukou-legacy-archive/vt_scp_all.sh ../karliukou-legacy-archive/vt_16_all.sh .
 cp -r ../karliukou-legacy-archive/inr .
 
-# Порт-фикс №2 (SPEEDUP §2): -l32 → -l64 для 64-битного refgo
+# Port fix #2 (SPEEDUP §2): -l32 → -l64 for 64-bit refgo
 sed -i 's/ -l32$/ -l64/' vt_scp.sh
 
-# Компиляция демо-интерпретаторов (аналог refcall.bat, который Windows-only):
+# Build the demo interpreters (analog of refcall.bat, which is Windows-only):
 for m in DtdRef5 XmlRef5 XsltRef5; do refc inr/$m; done
 ```
 
-`examples/` (стили XSLT, DTD, ленты) и `result/` (эталонные результаты) уже
-входят в `karliukou-double`; `reference_2001` находится автоматически как
-соседний репозиторий.
+`examples/` (XSLT styles, DTDs, tapes) and `result/` (reference outputs) are
+already part of `karliukou-double`; `reference_2001` is found automatically
+as the sibling repository.
 
-### 3.5 Прогон и судьи
+### 3.5 Run and judges
 
 ```sh
 export PATH=~/path/to/ref5_231220:~/path/to/scp4:$PATH
-sh vt_scp_all.sh        # 5 семейств × 2 прохода SCP4; ~2 минуты
-sh vt_16_all.sh         # контрольные прогоны n=16; ~3 секунды
-python3 collect_stats.py | tail -3    # ожидается: ИТОГ: ВСЁ СОВПАДАЕТ
-sh verify.sh                           # ожидается: VERIFY OK
+sh vt_scp_all.sh        # 5 families × 2 SCP4 passes; ~2 minutes
+sh vt_16_all.sh         # control runs n=16; ~3 seconds
+python3 collect_stats.py | tail -3    # expected: ИТОГ: ВСЁ СОВПАДАЕТ ("TOTAL: ALL MATCH")
+sh verify.sh                           # expected: VERIFY OK
 ```
 
-### 3.6 Ожидаемые результаты (эталон)
+### 3.6 Expected results (reference)
 
-| Проверка | Ожидание |
+| Check | Expectation |
 |---|---|
-| `vt_scp_all.sh` | exit 0, «done TMNDoublePQ», 25 отметок стадий |
-| `collect_stats.py` — Таблица 8 | TM `1960210/3195/613.5`, TMPQ `48789/40/1219.7`, **TMDoublePQ `1960475/519/3777.4`**, TMNPQ `49512/58/853.7`, TMNDoublePQ `1988750/1018/1953.6` |
-| `collect_stats.py` — итог | `ИТОГ: ВСЁ СОВПАДАЕТ` |
-| `verify.sh` | `VERIFY OK` (exit 0): эталон 2001 + Т8 + 2n²+7 |
+| `vt_scp_all.sh` | exit 0, `done TMNDoublePQ`, 25 stage marks |
+| `collect_stats.py` — Table 8 | TM `1960210/3195/613.5`, TMPQ `48789/40/1219.7`, **TMDoublePQ `1960475/519/3777.4`**, TMNPQ `49512/58/853.7`, TMNDoublePQ `1988750/1018/1953.6` |
+| `collect_stats.py` — total | `ИТОГ: ВСЁ СОВПАДАЕТ` |
+| `verify.sh` | `VERIFY OK` (exit 0): 2001 references + Table 8 + 2n²+7 |
 
-**Ожидаемый «шум» в `git status`:** `.txt`-журналы (тайминги отличаются от
-машины к машине) и строки `* This file was created at …` в остатках `.ref`.
-Это нормально — судья `collect_stats.py` сравнивает **шаги и байты выходов**,
-а не тайминги. Шаги обязаны совпасть точно.
+**Expected "noise" in `git status`:** `.txt` logs (timings differ machine to
+machine) and `* This file was created at …` lines inside `.ref` residuals.
+This is normal — the judge `collect_stats.py` compares **step counts and
+output bytes**, not timings. Steps must match exactly.
 
-### 3.7 Сводка портов (все документированы, ни один не меняет шаги)
+### 3.7 Summary of port fixes (all documented; none change the steps)
 
-| № | Что | Где |
+| # | What | Where |
 |---|---|---|
-| 1 | CRLF → LF в исходниках SCP4 | SPEEDUP_3600 §2 |
-| 2 | `-l32` → `-l64` в `vt_scp.sh` | SPEEDUP_3600 §2 |
-| 3 | Флаги `CC` для gcc ≥ 14 при сборке Refal-5 | этот файл, §3.2 |
-| 4 | Три избыточные `$EXTRN`-строки в `inref4.ref`/`scp4.ref` | этот файл, §3.3 |
+| 1 | CRLF → LF in the SCP4 sources | SPEEDUP_3600 §2 |
+| 2 | `-l32` → `-l64` in `vt_scp.sh` | SPEEDUP_3600 §2 |
+| 3 | `CC` flags for gcc ≥ 14 when building Refal-5 | this file, §3.2 |
+| 4 | Three redundant `$EXTRN` lines in `inref4.ref`/`scp4.ref` | this file, §3.3 |
 
-Порты 3–4 — следствие возраста дистрибутива (2000 г.) и свежего компилятора
-(2023 г.); оба относятся к стадии **сборки тулчейна**, к результатам
-суперкомпиляции не относятся (шаги Рефала в них не участвуют).
+Fixes 3–4 are consequences of the distribution's age (2000) meeting a fresh
+compiler (2023); both belong to the **toolchain build** stage and do not
+affect supercompilation results (no Refal steps are involved in them).
 
-## 4. Границы утверждений (честно)
+## 4. Boundaries of the claims (honest)
 
-- **Wall-clock** (×1063 и др.) — свойство конкретного железа; воспроизводится
-  порядок величин, не цифра. Плановые числа — `REALISTIC_FIGURES.md`.
-- **Энергия (кВт·ч)** — модельная оценка (25 Вт/ядро); фактический замер —
-  протокол `bench/rapl/PROTOCOL.md` на машине с RAPL.
-- **Tier A без Tier B** не доказывает подлинность тулчейна — только
-  согласованность артефактов. Утверждение C5 требует Tier B.
-- Остатки `r_*.ref` — область C лицензии (права правообладателей);
-  верификация их байт-точности правами не затрагивается.
+- **Wall-clock** (×1063 etc.) is a property of specific hardware; what
+  reproduces is the order of magnitude, not the digit. Planning numbers:
+  `REALISTIC_FIGURES.md`.
+- **Energy (kWh)** is a model estimate (25 W/core); actual measurement
+  follows `bench/rapl/PROTOCOL.md` on a machine with RAPL.
+- **Tier A without Tier B** does not prove toolchain authenticity — only
+  artifact consistency. Claim C5 requires Tier B.
+- The `r_*.ref` residuals are area C of the license (rights of their
+  holders); verifying their byte-exactness does not touch those rights.
 
-## 5. Отчёт независимого верификатора
+## 5. Independent verifier's report
 
-Откройте GitHub Issue в `pkarliukou/karliukou-double` с заголовком
-`Independent verification: <имя/ник>, <YYYY-MM-DD>` и телом:
+Open a GitHub Issue in `pkarliukou/karliukou-double` with the title
+`Independent verification: <name/handle>, <YYYY-MM-DD>` and the body:
 
 ```markdown
-## Уровень
+## Tier
 - [ ] Tier A  - [ ] Tier B
 
-## Машина
-ОС / архитектура / CPU / RAM:
+## Machine
+OS / arch / CPU / RAM:
 
-## Результаты
-| Проверка | Ожидание | Факт |
+## Results
+| Check | Expected | Actual |
 |---|---|---|
 | mcp_selftest | 18/18 | |
 | verify.sh (A) | VERIFY OK | |
-| fam/matrix | ВСЁ СОШЛОСЬ | |
-| golden 1000 | 0 расхождений | |
+| fam/matrix | ИТОГ: ВСЁ СОШЛОСЬ | |
+| golden 1000 | 0 mismatches | |
 | pipeline | 12/12 | |
-| collect_stats (B) | ВСЁ СОВПАДАЕТ | |
-| Т8 TMDoublePQ (B) | 1960475/519/3777.4 | |
+| collect_stats (B) | ИТОГ: ВСЁ СОВПАДАЕТ | |
+| Table 8 TMDoublePQ (B) | 1960475/519/3777.4 | |
 
-## Отклонения (если были)
-Порт-фикс №___: <описание>
+## Deviations (if any)
+Port fix #___: <description>
 
-## Вердикт
-- [ ] Подтверждено  - [ ] Есть расхождения (приложить журналы)
+## Verdict
+- [ ] Confirmed  - [ ] Discrepancies found (attach logs)
 ```
 
-Подтверждённые отчёты добавляются в список ниже (по согласованию автора).
+Confirmed reports are added to the list below (with the author's consent).
 
-## 6. Журнал подтверждений
+## 6. Confirmation log
 
-| Дата | Кто | Уровень | Машина | Вердикт |
+| Date | Who | Tier | Machine | Verdict |
 |---|---|---|---|---|
-| 2026-12-18 | стенс-операция (подготовка протокола) | A + B | Linux x86_64, 2 vCPU | подтверждено (эталон протокола) |
+| 2026-12-18 | stand operation (protocol preparation) | A + B | Linux x86_64, 2 vCPU | confirmed (reference run of the protocol) |
