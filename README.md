@@ -56,6 +56,9 @@ acceptance loop: generate → check → repair.
   `RELATED_WORKS_2000_2005.md`
   (business and outreach documents live in a private repository, available
   on request)
+- broader evidence: [`golden-tests`](https://github.com/pkarliukou/golden-tests)
+  — fixed-protocol acceptance records beyond `VERIFICATION.md` (XSLT 90/90,
+  Lox 265-script suite ×3, DSL generators, stitching benchmarks)
 
 ## Quick start
 
