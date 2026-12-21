@@ -32,7 +32,7 @@ jobs:
       - name: Инструменты
         run: python3 --version && gcc --version | head -1
 
-      - name: MCP-сессия агента (ожидается 18/18)
+      - name: MCP-сессия агента (ожидается 26/26)
         run: python3 bench/refal2c/mcp_selftest.py
 
       - name: Сверка с эталоном 2001 и таблицами статьи (verify.sh)
