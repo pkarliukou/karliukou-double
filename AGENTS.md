@@ -16,7 +16,7 @@
   "mcpServers": {
     "karliukou-refal2c": {
       "command": "python3",
-      "args": ["/home/user/karliukou_double/bench/refal2c/mcp_server.py"]
+      "args": ["/path/to/karliukou-double/bench/refal2c/mcp_server.py"]
     }
   }
 }

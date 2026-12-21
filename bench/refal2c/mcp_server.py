@@ -16,7 +16,7 @@ mcp_server.py — MCP-сервер (stdio, JSON-RPC 2.0) для стенда ref
       "mcpServers": {
         "karliukou-refal2c": {
           "command": "python3",
-          "args": ["/path/to/karliukou_double/bench/refal2c/mcp_server.py"]
+          "args": ["/path/to/karliukou-double/bench/refal2c/mcp_server.py"]
         }
       }
     }

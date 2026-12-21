@@ -3,8 +3,11 @@
 # Copyright 2026 Pavel Karliukou
 # hour_run.sh — прямой замер «час → секунда»: двойная интерпретация TMDoublePQ
 # на больших лентах (n = 128..1024 P). Результаты пишутся по мере готовности.
-cd /home/user/karliukou_double
-export PATH=/home/user/scp4_test/ref5_231220:/home/user/scp4_test/scp4:$PATH
+# Репозиторий — каталог скрипта; тулчейн — env (REF5_DIR/SCP4_DIR),
+# по умолчанию раскладка автора под $HOME/scp4_test.
+REPO=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$REPO" || exit 1
+export PATH="${REF5_DIR:-$HOME/scp4_test/ref5_231220}:${SCP4_DIR:-$HOME/scp4_test/scp4}:$PATH"
 LOG=out/scale/hour_run.log
 echo "start $(date)" > $LOG
 for n in 128 256 512 1024; do

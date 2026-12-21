@@ -133,8 +133,8 @@ Kstep ≈ 3777 ≈ 3600 = «час / секунда». Ключевая дета
 ## 8. Как воспроизвести
 
 ```sh
-export PATH=/home/user/scp4_test/ref5_231220:/home/user/scp4_test/scp4:$PATH
-cd /home/user/karliukou_double
+export REF5_DIR="$HOME/scp4_test/ref5_231220" SCP4_DIR="$HOME/scp4_test/scp4"   # тулчейн SCP4/Refal-5 (переопределяемо)
+cd /path/to/karliukou-double   # корень этого репозитория
 sh vt_scp_all.sh && sh vt_16_all.sh   # полный прогон дяди (~2 мин)
 python3 collect_stats.py              # сверка с эталоном 2001 и таблицами статьи
 python3 scale_run.py                  # масштабирование «час → секунда» (~1 мин)

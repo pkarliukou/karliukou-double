@@ -27,7 +27,12 @@ import time
 BASE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(BASE, "out", "sc_time")
 ENV = dict(os.environ)
-ENV["PATH"] = "/home/user/scp4_test/ref5_231220:/home/user/scp4_test/scp4:" + ENV.get("PATH", "")
+# Тулчейн SCP4/Refal-5: env REF5_DIR/SCP4_DIR, по умолчанию $HOME/scp4_test/...
+_TOOLCHAIN = os.pathsep.join([
+    os.environ.get("REF5_DIR", os.path.join(os.path.expanduser("~"), "scp4_test", "ref5_231220")),
+    os.environ.get("SCP4_DIR", os.path.join(os.path.expanduser("~"), "scp4_test", "scp4")),
+])
+ENV["PATH"] = _TOOLCHAIN + os.pathsep + ENV.get("PATH", "")
 
 
 def sh(cmd):
