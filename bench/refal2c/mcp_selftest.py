@@ -65,6 +65,11 @@ def main():
         check("initialize: protocolVersion echo", res.get("protocolVersion") == "2025-03-26",
               str(res.get("protocolVersion")))
         check("initialize: capabilities.tools", "tools" in res.get("capabilities", {}))
+        r = rpc(16, "initialize", {"protocolVersion": "2999-01-01", "capabilities": {},
+                                   "clientInfo": {"name": "probe", "version": "0"}})
+        check("initialize: неподдерживаемая версия -> fallback",
+              (r or {}).get("result", {}).get("protocolVersion") == "2025-06-18",
+              str((r or {}).get("result", {}).get("protocolVersion")))
         notify("notifications/initialized")
 
         # 2. tools/list
@@ -120,14 +125,55 @@ def main():
             "bin": "/tmp/mcp_selftest_r2", "sizes": "16,32", "reps": 3}})
         body = json.loads(r["result"]["content"][0]["text"])
         b = body.get("results", [])
-        check("bench_binary: warm + кВт·ч", body.get("ok") is True and
-              all("warm_us" in x and "kwh_per_million" in x for x in b), json.dumps(b)[:200])
+        check("bench_binary: warm + кВт·ч + кросс-чек", body.get("ok") is True and
+              all("warm_us" in x and "kwh_per_million" in x
+                  and x.get("bench_check") == "ok" for x in b), json.dumps(b)[:200])
 
         r = rpc(13, "tools/call", {"name": "oracle_output", "arguments": {
             "n": 64, "regen": True}})
         body = json.loads(r["result"]["content"][0]["text"])
         check("oracle_output: regen == golden", body.get("regen_equals_golden") is True,
               json.dumps(body)[:200])
+
+        # 7b. vacuous-ok запрещён, --input term в generate, битый JSON
+        r = rpc(17, "tools/call", {"name": "verify_binary", "arguments": {
+            "bin": "/tmp/mcp_selftest_r2", "sizes": ""}})
+        body = json.loads(r["result"]["content"][0]["text"])
+        check("verify_binary sizes='': ok=False", body.get("ok") is False)
+
+        r = rpc(18, "tools/call", {"name": "bench_binary", "arguments": {
+            "bin": "/tmp/mcp_selftest_r2", "sizes": ""}})
+        body = json.loads(r["result"]["content"][0]["text"])
+        check("bench_binary sizes='': ok=False", body.get("ok") is False)
+
+        r = rpc(19, "tools/call", {"name": "oracle_output", "arguments": {"n": 999999}})
+        body = json.loads(r["result"]["content"][0]["text"])
+        check("oracle_output нет эталона: ok=False", body.get("ok") is False)
+
+        r = rpc(20, "tools/call", {"name": "run_binary", "arguments": {
+            "bin": "/nonexistent/bin", "input": "examples/TMg16.xml"}})
+        body = json.loads(r["result"]["content"][0]["text"])
+        check("run_binary нет бинаря: isError", body.get("ok") is False
+              and bool(r["result"].get("isError")))
+
+        with open("/tmp/mcp_selftest_in.ref", "w") as f:
+            f.write("$ENTRY Go {\n  (prog (e.x)) = <Fadd e.x #1>;\n}\n")
+        r = rpc(21, "tools/call", {"name": "generate_c", "arguments": {
+            "ref": "/tmp/mcp_selftest_in.ref", "out": "/tmp/mcp_selftest_in.c",
+            "input": "term"}})
+        body = json.loads(r["result"]["content"][0]["text"])
+        check("generate_c --input term: ok", body.get("ok") is True, json.dumps(body)[:200])
+
+        r = rpc(22, "tools/call", {"name": "generate_c", "arguments": {
+            "ref": "/tmp/mcp_selftest_in.ref", "out": "/tmp/mcp_selftest_in.c",
+            "input": "bogus"}})
+        check("generate_c --input bogus: -32602",
+              (r or {}).get("error", {}).get("code") == -32602)
+
+        proc.stdin.write(b"{broken json\n"); proc.stdin.flush()
+        r = json.loads(proc.stdout.readline())
+        check("parse error: -32700", r.get("error", {}).get("code") == -32700
+              and r.get("id") is None)
 
         # 7. пути ошибок
         r = rpc(14, "tools/call", {"name": "no_such_tool", "arguments": {}})

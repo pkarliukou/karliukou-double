@@ -32,6 +32,7 @@ import agent_tool as at  # noqa: E402
 
 SERVER_INFO = {"name": "karliukou-refal2c", "version": "1.0"}
 PROTOCOL_FALLBACK = "2025-06-18"
+SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 # ------------------------------------------------------------------ схемы
 
@@ -48,10 +49,13 @@ TOOLS = [
                 "out": {"type": "string", "description": "куда записать .c"},
                 "entry": {"type": "string", "description": "имя входной функции (опц.)"},
                 "style": {"type": "string", "enum": ["content", "doc"], "default": "content"},
+                "input": {"type": "string", "enum": ["xml", "none", "term"], "default": "xml",
+                          "description": "режим входа refal2c: xml (по умолчанию), none, term"},
             },
             "required": ["ref", "out"],
         },
-        "fn": lambda a: at.generate(a["ref"], a["out"], a.get("entry"), a.get("style", "content")),
+        "fn": lambda a: at.generate(a["ref"], a["out"], a.get("entry"),
+                                  a.get("style", "content"), a.get("input", "xml")),
     },
     {
         "name": "build_c",
@@ -153,6 +157,32 @@ TOOLS = [
 _BY_NAME = {t["name"]: t for t in TOOLS}
 
 
+def _validate_args(tool, args):
+    """Минимальная проверка аргументов по inputSchema: обязательные поля,
+    типы и enum присутствующих. Возвращает текст ошибки или None."""
+    schema = tool["inputSchema"]
+    props = schema.get("properties", {})
+    for k in schema.get("required", []):
+        if k not in args:
+            return f"нет обязательного аргумента: {k}"
+    for k, v in args.items():
+        spec = props.get(k)
+        if not spec:
+            continue  # неизвестные поля игнорируем (мягкая совместимость)
+        typ = spec.get("type")
+        if typ == "string" and not isinstance(v, str):
+            return f"аргумент {k}: ожидается строка, получено {type(v).__name__}"
+        if typ == "integer" and (not isinstance(v, int) or isinstance(v, bool)):
+            return f"аргумент {k}: ожидается целое число, получено {type(v).__name__}"
+        if typ == "number" and (not isinstance(v, (int, float)) or isinstance(v, bool)):
+            return f"аргумент {k}: ожидается число, получено {type(v).__name__}"
+        if typ == "boolean" and not isinstance(v, bool):
+            return f"аргумент {k}: ожидается boolean, получено {type(v).__name__}"
+        if "enum" in spec and v not in spec["enum"]:
+            return f"аргумент {k}: допустимые значения {spec['enum']}, получено {v!r}"
+    return None
+
+
 # ------------------------------------------------------------------ JSON-RPC
 
 def _reply(id_, result=None, error=None):
@@ -175,7 +205,7 @@ def _handle(msg):
     if method == "initialize":
         client_ver = (msg.get("params") or {}).get("protocolVersion")
         return _reply(id_, {
-            "protocolVersion": client_ver if isinstance(client_ver, str) else PROTOCOL_FALLBACK,
+            "protocolVersion": client_ver if client_ver in SUPPORTED_PROTOCOLS else PROTOCOL_FALLBACK,
             "capabilities": {"tools": {}},
             "serverInfo": SERVER_INFO,
         })
@@ -201,6 +231,11 @@ def _handle(msg):
         tool = _BY_NAME.get(name)
         if tool is None:
             return _reply(id_, error={"code": -32602, "message": f"нет инструмента: {name}"})
+        if not isinstance(args, dict):
+            return _reply(id_, error={"code": -32602, "message": "arguments должен быть объектом"})
+        verr = _validate_args(tool, args)
+        if verr is not None:
+            return _reply(id_, error={"code": -32602, "message": verr})
         try:
             res = tool["fn"](args)
             text = json.dumps(res, ensure_ascii=False, indent=1)

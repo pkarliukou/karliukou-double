@@ -33,7 +33,7 @@ git clone https://github.com/pkarliukou/karliukou-double.git
 git clone https://github.com/pkarliukou/karliukou-legacy-archive.git
 cd karliukou-double
 
-python3 bench/refal2c/mcp_selftest.py        # ожидается: 18/18 PASS
+python3 bench/refal2c/mcp_selftest.py        # ожидается: 26/26 PASS
 sh verify.sh                                 # ожидается: VERIFY OK
 python3 bench/fam/matrix.py | tail -1        # ожидается: ИТОГ: ВСЁ СОШЛОСЬ
 python3 bench/pipeline.py --all | tail -1    # ожидается: ACCEPTED (12/12)
@@ -193,7 +193,7 @@ sh verify.sh                           # ожидается: VERIFY OK
 ## Результаты
 | Проверка | Ожидание | Факт |
 |---|---|---|
-| mcp_selftest | 18/18 | |
+| mcp_selftest | 26/26 | |
 | verify.sh (A) | VERIFY OK | |
 | fam/matrix | ВСЁ СОШЛОСЬ | |
 | golden 1000 | 0 расхождений | |

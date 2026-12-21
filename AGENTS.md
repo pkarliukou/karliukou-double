@@ -43,7 +43,7 @@ python3 bench/refal2c/agent_tool.py bench  --bin /tmp/ag_r2 --sizes 16,32,64,256
 
 | MCP-инструмент | CLI-команда | Что делает |
 |---|---|---|
-| `generate_c` | `generate` | остаток `.ref` → C (детерминировано: одинаковый вход = одинаковый SHA) |
+| `generate_c` | `generate` | остаток `.ref` → C (детерминировано: одинаковый вход = одинаковый SHA; `--input xml|none|term`) |
 | `build_c` | `build` | `gcc -O2 … -lpthread` → бинарь |
 | `run_binary` | `run` | один прогон на `examples/TMg<n>.xml`; SHA/байты/голова/хвост вывода |
 | `verify_binary` | `verify` | **СУДЬЯ**: байт-сверка с `out/sc_time/s2_<n>.xml` |
@@ -182,7 +182,7 @@ tools/call  bench_binary  {bin: "/tmp/cand", sizes: "16,32,64,256", reps: 5}
 | `oracle_output` regen | `regen_equals_golden=true` |
 
 Если ответ отличается — откройте Show Output сервера; локальный полный
-прогон протокола: `python3 bench/refal2c/mcp_selftest.py` (18 проверок:
+прогон протокола: `python3 bench/refal2c/mcp_selftest.py` (26 проверок:
 рукопожатие как у VS Code, все инструментов, пути ошибок).
 
 ## 9. Третий тир: LLM-кандидат прямого кода (tier3)

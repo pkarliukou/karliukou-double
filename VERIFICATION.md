@@ -38,7 +38,7 @@ git clone https://github.com/pkarliukou/karliukou-double.git
 git clone https://github.com/pkarliukou/karliukou-legacy-archive.git
 cd karliukou-double
 
-python3 bench/refal2c/mcp_selftest.py        # expected: 18/18 PASS
+python3 bench/refal2c/mcp_selftest.py        # expected: 26/26 PASS
 sh verify.sh                                 # expected: VERIFY OK
 python3 bench/fam/matrix.py | tail -1        # expected: ИТОГ: ВСЁ СОШЛОСЬ ("TOTAL: EVERYTHING MATCHES")
 python3 bench/pipeline.py --all | tail -1    # expected: ACCEPTED (12/12)
@@ -201,7 +201,7 @@ OS / arch / CPU / RAM:
 ## Results
 | Check | Expected | Actual |
 |---|---|---|
-| mcp_selftest | 18/18 | |
+| mcp_selftest | 26/26 | |
 | verify.sh (A) | VERIFY OK | |
 | fam/matrix | ИТОГ: ВСЁ СОШЛОСЬ | |
 | golden 1000 | 0 mismatches | |

@@ -27,6 +27,7 @@ agent_tool.py — CLI-бэкенд инструментов LLM-агента д�
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -73,6 +74,8 @@ def _run(cmd, timeout=300, input_bytes=None):
         return pr.returncode, pr.stdout, pr.stderr.decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
         return -9, b"", f"TIMEOUT: превышен лимит {timeout} с"
+    except OSError as e:
+        return 127, b"", f"{type(e).__name__}: {e}"
 
 
 def _sizes(s):
@@ -89,12 +92,17 @@ def _golden_path(n, golden_dir):
 
 # ---------------------------------------------------------------- команды
 
-def generate(ref, out, entry=None, style="content"):
+def generate(ref, out, entry=None, style="content", input_mode="xml"):
     """.ref -> C через refal2c.py; записывает исходник в out."""
+    if input_mode not in ("xml", "none", "term"):
+        return {"ok": False, "command": "generate",
+                "error": f"--input должен быть xml, none или term, получено {input_mode!r}"}
     ref, out = _p(ref), _p(out)
     cmd = [sys.executable, REFAL2C, ref, "--style", style]
     if entry:
         cmd += ["--entry", entry]
+    if input_mode != "xml":
+        cmd += ["--input", input_mode]
     code, data, err = _run(cmd, timeout=120)
     if code != 0 or not data:
         return {"ok": False, "command": "generate", "stderr": err[-2000:],
@@ -102,7 +110,7 @@ def generate(ref, out, entry=None, style="content"):
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     with open(out, "wb") as f:
         f.write(data)
-    return {"ok": True, "command": "generate", "out": out,
+    return {"ok": True, "command": "generate", "input": input_mode, "out": out,
             "bytes": len(data), "lines": data.decode("utf-8", "replace").count("\n"),
             "sha256": _sha(data), "stderr_tail": err[-500:]}
 
@@ -154,8 +162,15 @@ def verify(bin, sizes=DEFAULT_SIZES, golden_dir=None, strict=False, timeout=300)
     bin = _p(bin)
     golden_dir = golden_dir or os.path.join(REPO, "out", "sc_time")
     golden_dir = _p(golden_dir)
+    size_list = sizes if isinstance(sizes, list) else _sizes(sizes)
+    if not size_list:
+        return {"ok": False, "command": "verify",
+                "criterion": "strict" if strict else "stripped",
+                "binary": bin, "golden_dir": golden_dir,
+                "error": "пустой список размеров: проверка не выполнена",
+                "results": []}
     results, allok = [], True
-    for n in (_sizes(sizes) if not isinstance(sizes, list) else sizes):
+    for n in size_list:
         inp, gold_p = _input_path(n), _golden_path(n, golden_dir)
         if not os.path.exists(inp) or not os.path.exists(gold_p):
             results.append({"n": n, "pass": False, "error": "нет входа или эталона"})
@@ -188,8 +203,20 @@ def bench(bin, sizes=DEFAULT_SIZES, reps=5, power=DEFAULT_POWER_W, timeout=600):
     миллион трансформаций длится ровно t_us секунд машинного времени.
     """
     bin = _p(bin)
+    size_list = sizes if isinstance(sizes, list) else _sizes(sizes)
+    if not size_list:
+        return {"ok": False, "command": "bench", "binary": bin, "power_w": power,
+                "error": "пустой список размеров: замер не выполнен", "results": []}
+    try:
+        reps = int(reps)
+    except (TypeError, ValueError):
+        return {"ok": False, "command": "bench", "binary": bin, "power_w": power,
+                "error": f"reps должен быть целым >= 1, получено {reps!r}", "results": []}
+    if reps < 1:
+        return {"ok": False, "command": "bench", "binary": bin, "power_w": power,
+                "error": f"reps должен быть >= 1, получено {reps!r}", "results": []}
     per = []
-    for n in (_sizes(sizes) if not isinstance(sizes, list) else sizes):
+    for n in size_list:
         inp = _input_path(n)
         if not os.path.exists(inp):
             per.append({"n": n, "error": "нет входа"})
@@ -200,19 +227,44 @@ def bench(bin, sizes=DEFAULT_SIZES, reps=5, power=DEFAULT_POWER_W, timeout=600):
         if code != 0:
             per.append({"n": n, "error": f"returncode {code}", "stderr_tail": err[-300:]})
             continue
+        _t0 = time.monotonic()
         _, _, berr = _run([bin, inp, "--bench", str(reps)], timeout=timeout)
+        bench_lo_s = time.monotonic() - _t0
         m = re.search(r"median~([\d.]+) us\s+best ([\d.]+) us", berr)
         if not m:
             per.append({"n": n, "cold_ms": round(cold_ms, 2),
                         "error": "не удалось разобрать --bench", "stderr_tail": berr[-300:]})
             continue
         warm_us, best_us = float(m.group(1)), float(m.group(2))
-        per.append({
+        entry = {
             "n": n, "cold_ms": round(cold_ms, 2), "reps": reps,
             "warm_us": warm_us, "best_us": best_us,
             "kwh_per_million": float(power) * warm_us / 3.6e6,
             "machine_time_per_million_s": warm_us,
-        })
+        }
+        # Кросс-чек самоотчёта --bench: внешняя маржинальная цена репа (slope)
+        # по двум внешним прогонам bench-режима — старт процесса сокращается.
+        # Ловит бинарь, печатающий фейковые median~ при реальной работе.
+        delta = int(max(5, min(1000, math.ceil(30000.0 / max(warm_us, 1.0)))))
+        _t0 = time.monotonic()
+        code_hi, _, _ = _run([bin, inp, "--bench", str(reps + delta)], timeout=timeout)
+        bench_hi_s = time.monotonic() - _t0
+        if code_hi == 0:
+            slope_us = (bench_hi_s - bench_lo_s) * 1e6 / delta
+            entry["bench_external_us"] = round(slope_us, 1)
+            entry["bench_check"] = "ok"
+            # Нарушение — только одностороннее: внешняя цена репа существенно
+            # ВЫШЕ заявленной. Обратное (slope < warm) — норма: reported —
+            # среднее по первым репам с прогревочным первым проходом
+            # (фолты страниц арены), slope — установившееся состояние.
+            if slope_us - warm_us > max(0.35 * warm_us, 25.0):
+                entry["bench_check"] = "inconsistent"
+                entry["error"] = ("bench self-report inconsistent: reported "
+                                  f"median~{warm_us} us, external slope "
+                                  f"{slope_us:.1f} us/rep")
+        else:
+            entry["bench_check"] = "unavailable"
+        per.append(entry)
     return {"ok": all("error" not in r for r in per), "command": "bench",
             "binary": bin, "power_w": power,
             "energy_model": "BAKEOFF §7б: E=P*t_us/3.6e6",
@@ -233,6 +285,9 @@ def oracle(n, golden_dir=None, regen=False, save=None):
            "golden": gold_p if gold is not None else None,
            "golden_bytes": len(gold) if gold is not None else None,
            "golden_sha256": _sha(gold) if gold is not None else None}
+    if gold is None and not regen:
+        res["ok"] = False
+        res["error"] = "нет золотого эталона"
     if regen:
         code, data, err = _run([sys.executable, TM_INTERP, inp], timeout=300)
         res["regen_ok"] = code == 0
@@ -279,6 +334,7 @@ def main():
     g.add_argument("--ref", required=True); g.add_argument("--out", required=True)
     g.add_argument("--entry", default=None); g.add_argument("--style", default="content",
                                                            choices=["content", "doc"])
+    g.add_argument("--input", default="xml", choices=["xml", "none", "term"], dest="input_mode")
 
     b = sub.add_parser("build", help="C -> бинарь")
     b.add_argument("--src", required=True); b.add_argument("--out", required=True)
@@ -313,7 +369,7 @@ def main():
 
     a = ap.parse_args()
     if a.cmd == "generate":
-        res = generate(a.ref, a.out, a.entry, a.style)
+        res = generate(a.ref, a.out, a.entry, a.style, a.input_mode)
     elif a.cmd == "build":
         res = build(a.src, a.out, a.cc, a.cflags)
     elif a.cmd == "run":

@@ -65,7 +65,7 @@ python3 bench/refal2c/agent_tool.py generate \
 python3 bench/refal2c/agent_tool.py build   --src /tmp/r2.c --out /tmp/r2
 python3 bench/refal2c/agent_tool.py verify  --bin /tmp/r2          # СУДЬЯ: байт-сверка 6/6
 python3 bench/refal2c/agent_tool.py bench   --bin /tmp/r2 --sizes 16,32,64,256
-python3 bench/refal2c/mcp_selftest.py                              # MCP-сеанс «как у Copilot»: 18/18
+python3 bench/refal2c/mcp_selftest.py                              # MCP-сеанс «как у Copilot»: 26/26
 python3 bench/refal2c/tier3.py submit --src bench/refal2c/tier3/candidates/cand_v2.c --note demo
 ```
 
