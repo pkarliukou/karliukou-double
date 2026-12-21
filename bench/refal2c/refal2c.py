@@ -20,9 +20,17 @@ refal2c.py — мини-кодогенератор: остаток SCP4 (Refal-5
     компактифицирует арену в хвостовых точках.
 
 Использование:
-  python3 refal2c.py residual.ref [--entry NAME] [--style doc|content] [--generic] > gen.c
+  python3 refal2c.py residual.ref [--entry NAME] [--style doc|content] [--generic]
+                                  [--input xml|none|term] > gen.c
   gcc -O2 -o gen gen.c
   ./gen input.xml [--bench [reps]]        # выход — байт-в-байт XML
+
+Режимы входа (--input): xml (по умолчанию, вход — XML-документ), none
+(entry вызывается с пустым аргументом; шитые остатки sew_lox.py), term
+(вход — Refal-терм из файла; lox_eval.ref). В term|none s-переменная —
+любой один объект (атом или скобка), а не только атом, и доступны
+встроенные Case C (Ferr/Ftick/Fclock/Fput/Fcat/Fnl/Fj2s/Fadd/Fsub/Fmul/
+Fdiv/Fgt/Fge/Fjeq/Fdeep/Fiset).
 
 «Сшитый» режим (по умолчанию): сопоставление и сборка каждого слога
 генерируются прямым C-кодом (без интерпретации дескрипторов); --generic —
@@ -32,7 +40,25 @@ import re
 import sys
 
 TOK = re.compile(r"\(|\)|\{|\}|<|>|;|=|,|:|\$[A-Za-z_]+|[es]\.[A-Za-z0-9_]+|"
-                 r"[A-Za-z_][A-Za-z0-9_.]*|'[^']*'")
+                 r"#[-+A-Za-z0-9_.]+|"
+                 r"[A-Za-z_][A-Za-z0-9_.]*|\"(?:\\.|[^\"\\])*\"|'[^']*'")
+
+_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\", '"': '"', "'": "'"}
+
+
+def cstr(s):
+    """C-литерал для атома/имени из остатка (атомы могут содержать \\n, \", \\)."""
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') \
+        .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + '"'
+
+
+def _unquote(tok):
+    """Строковый атом Refal-источника: '...' — как есть, "..." — с экранированием."""
+    body = tok[1:-1]
+    if tok.startswith("'"):
+        return body
+    return re.sub(r"\\(.)", lambda m: _ESCAPES.get(m.group(1), m.group(1)),
+                  body, flags=re.S)
 
 
 def strip_comments(src):
@@ -77,7 +103,7 @@ class Parser:
             raise SyntaxError(f"директива в выражении: {tok}")
         if re.match(r"^[es]\.", tok):
             return ("var", tok[0], tok)
-        return ("atom", tok[1:-1] if tok.startswith("'") else tok)
+        return ("atom", _unquote(tok) if tok[0] in "'\"" else tok)
 
 
 def parse_file(src):
@@ -224,7 +250,7 @@ def stitchable_pats(g, pstart):
     return walk(pstart)
 
 
-def emit_match_st(g, pstart, fail, depth):
+def emit_match_st(g, pstart, fail, depth, anyobj=False):
     """Прямой код сопоставления списка pstart с цепочкой v<depth>."""
     out, i = [], pstart
     v = "v%d" % depth
@@ -235,10 +261,17 @@ def emit_match_st(g, pstart, fail, depth):
                        % (v, v, v, i, fail))
             out.append("        %s = %s->sib;" % (v, v))
         elif typ == "SVAR":
-            out.append("        if (!%s || %s->kind != 's') goto %s;" % (v, v, fail))
-            out.append("        if (be[%d] == UNBOUND) { bs[%d] = %s; be[%d] = %s->sib; }"
-                       % (bind, bind, v, bind, v))
-            out.append("        else if (bs[%d]->name != %s->name) goto %s;" % (bind, v, fail))
+            if anyobj:
+                # --input term/none: s-переменная = любой один объект (атом|скобка)
+                out.append("        if (!%s) goto %s;" % (v, fail))
+                out.append("        if (be[%d] == UNBOUND) { bs[%d] = %s; be[%d] = %s->sib; }"
+                           % (bind, bind, v, bind, v))
+                out.append("        else if (!oeq(bs[%d], %s)) goto %s;" % (bind, v, fail))
+            else:
+                out.append("        if (!%s || %s->kind != 's') goto %s;" % (v, v, fail))
+                out.append("        if (be[%d] == UNBOUND) { bs[%d] = %s; be[%d] = %s->sib; }"
+                           % (bind, bind, v, bind, v))
+                out.append("        else if (bs[%d]->name != %s->name) goto %s;" % (bind, v, fail))
             out.append("        %s = %s->sib;" % (v, v))
         elif typ == "EVAR":
             out.append("        if (be[%d] == UNBOUND) { bs[%d] = %s; be[%d] = 0; }"
@@ -249,7 +282,7 @@ def emit_match_st(g, pstart, fail, depth):
             w = "v%d" % (depth + 1)
             out.append("        if (!%s || %s->kind != 'b') goto %s;" % (v, v, fail))
             out.append("        { T *%s = %s->sub;" % (w, v))
-            out.extend("  " + ln for ln in emit_match_st(g, sub, fail, depth + 1))
+            out.extend("  " + ln for ln in emit_match_st(g, sub, fail, depth + 1, anyobj))
             out.append("          if (%s) goto %s;" % (w, fail))
             out.append("        }")
             out.append("        %s = %s->sib;" % (v, v))
@@ -258,7 +291,7 @@ def emit_match_st(g, pstart, fail, depth):
     return out
 
 
-def emit_build_st(g, bstart, h, p, depth, known_fns):
+def emit_build_st(g, bstart, h, p, depth, known_fns, anyobj=False):
     """Прямой код сборки списка bstart в цепочку (h, p); tail=0 (как везде)."""
     out, i = [], bstart
     while g.builds[i][0] != "END":
@@ -269,7 +302,11 @@ def emit_build_st(g, bstart, h, p, depth, known_fns):
             out.append("        { T *t = mk('s', BUILDS[%d].name, 0);" % i)
             out.append(app + " }")
         elif typ == "SVAR":
-            out.append("        { T *t = mk('s', bs[%d]->name, 0);" % bind)
+            if anyobj:
+                out.append("        { T *t = mk(bs[%d]->kind, bs[%d]->name, bs[%d]->sub);"
+                           % (bind, bind, bind))
+            else:
+                out.append("        { T *t = mk('s', bs[%d]->name, 0);" % bind)
             out.append(app + " }")
         elif typ == "CONST":
             out.append("        { T *x = CONSTS[%d], *t = mk(x->kind, x->name, x->sub);" % bind)
@@ -278,7 +315,7 @@ def emit_build_st(g, bstart, h, p, depth, known_fns):
             hn, pn = "h%d" % (depth + 1), "p%d" % (depth + 1)
             out.append("        { T *%s = 0, *%s = 0;" % (hn, pn))
             out.append("          rpush(&%s, 1); rpush(&%s, 1);" % (hn, pn))
-            out.extend("  " + ln for ln in emit_build_st(g, sub, hn, pn, depth + 1, known_fns))
+            out.extend("  " + ln for ln in emit_build_st(g, sub, hn, pn, depth + 1, known_fns, anyobj))
             out.append("          rpop(2);")
             out.append("          T *t = mk('b', 0, %s);" % hn)
             out.append(app + " }")
@@ -288,10 +325,10 @@ def emit_build_st(g, bstart, h, p, depth, known_fns):
                 if name in known_fns:
                     call = "fn_%s(%s)" % (re.sub(r"[^A-Za-z0-9_]", "_", name), an)
                 else:
-                    call = 'call_fn("%s", %s)' % (name, an)
+                    call = 'call_fn(%s, %s)' % (cstr(name), an)
                 pro = ["        { T *%s = 0, *%s = 0;" % (an, ap),
                        "          rpush(&%s, 1); rpush(&%s, 1);" % (an, ap)]
-                pro += ["  " + ln for ln in emit_build_st(g, sub, an, ap, depth + 1, known_fns)]
+                pro += ["  " + ln for ln in emit_build_st(g, sub, an, ap, depth + 1, known_fns, anyobj)]
                 pro += ["          rpop(2);"]
                 segexpr, endexpr = call, "0"
             else:
@@ -383,7 +420,7 @@ static int teq(T *a, T *b) {
     return a == b;
 }
 
-static int mlist(int i, T *v, T **bs, T **be) {
+%(OEQ_FN)sstatic int mlist(int i, T *v, T **bs, T **be) {
     for (;;) {
         PNode p = PATS[i];
         if (p.typ == P_END) return v == 0;
@@ -410,9 +447,9 @@ static int mlist(int i, T *v, T **bs, T **be) {
         if (p.typ == P_ATOM) {
             if (v->kind != 's' || v->name != p.name) return 0;
         } else if (p.typ == P_SVAR) {
-            if (v->kind != 's') return 0;
+            %(SVAR_KIND)s
             if (be[p.bind] == UNBOUND) { bs[p.bind] = v; be[p.bind] = v->sib; }
-            else if (bs[p.bind]->name != v->name) return 0;
+            else if (%(SVAR_REPEAT)s) return 0;
         } else { /* P_SEQ */
             if (v->kind != 'b' || !mlist(p.sub, v->sub, bs, be)) return 0;
         }
@@ -655,13 +692,13 @@ static void dump_chain(T *t, int ind) {
 }
 
 /* ---------- функции остатка ---------- */
-%(FUNCS)s
+%(FUNCS)s%(LOX_RT_FN)s
 static T *call_fn(const char *fname, T *args) {
-%(DISPATCH)s
+%(DISPATCH)s%(LOX_RT_DISPATCH)s
     fprintf(stderr, "нет функции %%s\n", fname); exit(2);
 }
 
-/* ---------- main ---------- */
+%(TERM_PARSER)s/* ---------- main ---------- */
 static int run_main(int argc, char **argv);
 struct MARGS { int argc; char **argv; int rc; };
 static void *mworker(void *p) {
@@ -691,13 +728,7 @@ int main(int argc, char **argv) {
 }
 
 static int run_main(int argc, char **argv) {
-    if (argc < 2) { fprintf(stderr, "usage: %%s input.xml [--bench [reps]]\n", argv[0]); return 1; }
-    FILE *f = fopen(argv[1], "rb");
-    if (!f) { perror(argv[1]); return 1; }
-    fseek(f, 0, SEEK_END); long flen = ftell(f); fseek(f, 0, SEEK_SET);
-    char *fbuf = malloc((size_t)flen + 1);
-    if (fread(fbuf, 1, (size_t)flen, f) != (size_t)flen) return 1;
-    fbuf[flen] = 0; fclose(f);
+%(INPUT_OPEN)s
 
     POOL = malloc(1 << 20); pool_i = 0;
     /* интернируем имена таблиц — дальше сравнения указателей */
@@ -718,9 +749,7 @@ static int run_main(int argc, char **argv) {
         clock_gettime(CLOCK_MONOTONIC, &t0);
         arena_i = 0; build_consts();   /* тёплый повтор: страницы арены не рефолтятся */
 
-        const char *p = fbuf;
-        T *root = parse_elem(&p);
-        T *args = %(ARGEXPR)s;
+%(INPUT_ARGS)s
         if (getenv("REFAL2C_DEBUG")) {
             fprintf(stderr, "--- root ---\n"); dump_term(root, 0);
             fprintf(stderr, "--- аргументы входа ---\n"); dump_chain(args, 0);
@@ -740,7 +769,7 @@ static int run_main(int argc, char **argv) {
 '''
 
 
-def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl):
+def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False):
     """Полный «сшитый» блок слога (матч+сборка прямым кодом) или None."""
     if cl[0] == "tail":
         pstart, target, bstart = cl[1], cl[2], cl[3]
@@ -755,10 +784,10 @@ def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl):
     L.append("      for (int j = 0; j < %d; j++) be[j] = UNBOUND;" % nbinds)
     L.append("      rpush(&a, 1); rpush(bs, %d); rpush(be, %d);" % (nbinds, nbinds))
     L.append("      { T *v0 = a;")
-    L.extend(emit_match_st(g, pstart, fail, 0))
+    L.extend(emit_match_st(g, pstart, fail, 0, anyobj))
     L.append("        { T *h = 0, *p = 0;")
     L.append("          rpush(&h, 1); rpush(&p, 1);")
-    L.extend(emit_build_st(g, bstart, "h", "p", 0, set(fname_ix)))
+    L.extend(emit_build_st(g, bstart, "h", "p", 0, set(fname_ix), anyobj))
     L.append("          rpop(2);")
     L.append("          rpop(3);")
     if cl[0] == "build":
@@ -780,7 +809,7 @@ def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl):
     return "\n".join(L)
 
 
-def emit_c(src_name, funcs, entry, style, generic=False):
+def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml"):
     g = Gen()
     fn_bodies = []      # (cname, [(clause_ix_patstart, body_kind, body_data, nbinds)])
     all_names = set()
@@ -818,31 +847,38 @@ def emit_c(src_name, funcs, entry, style, generic=False):
     def pnode(t):
         typ, name, bind, sub = t
         return '{ %s, %s, %d, %d }' % (
-            "P_" + typ, ('"%s"' % name) if typ == "ATOM" else "0", bind, sub)
+            "P_" + typ, cstr(name) if typ == "ATOM" else "0", bind, sub)
 
     def bnode(t):
         typ, name, bind, sub = t
         return '{ %s, %s, %d, %d }' % (
-            "B_" + typ, ('"%s"' % name) if typ in ("ATOM", "CALL") else "0", bind, sub)
+            "B_" + typ, cstr(name) if typ in ("ATOM", "CALL") else "0", bind, sub)
 
     # ---- трамплин: все функции остатка — в одном диспетчере run_fn -------
     # Хвостовые вызовы становятся goto-переходами между case-блоками (кадры
     # C-стека не растут); непосредственные вызовы идут через call_fn как раньше
     # (их глубина ограничена глубиной вложенности конструкций rhs).
     fname_ix = {name: i for i, (name, _, _) in enumerate(fn_bodies)}
+    # Внешние $EXTRN-встроенные Lox: их хвостовые вызовы компилируются
+    # как обычный call_fn (нет FN_-перечисления).
+    known_extrns = set(("Ferr", "Ftick", "Fclock", "Fput", "Fcat", "Fnl",
+                        "Fj2s", "Fadd", "Fsub", "Fmul", "Fdiv", "Fgt", "Fge",
+                        "Fjeq", "Fdeep", "Fiset")) \
+        if input_mode in ("term", "none") else set()
     funcs_c = []
     lbl_n = [0]
     protos = "\n".join("static T *%s(T *a);" % cname for _, cname, _ in fn_bodies)
     cases = []
-    has_foreign = any((cl[0] == "tail" and cl[2] != name) or
-                      (cl[0] == "gtail" and cl[3] != name)
+    has_foreign = any((cl[0] == "tail" and cl[2] != name and cl[2] not in known_extrns) or
+                      (cl[0] == "gtail" and cl[3] != name and cl[3] not in known_extrns)
                       for name, _, compiled in fn_bodies for cl in compiled)
     for name, cname, compiled in fn_bodies:
         lines = ["    case FN_%s: { /* %s */" % (cname[3:], name), "      for (;;) {"]
         for cl in compiled:
             nbinds = max(cl[-1], 1)
             if not generic and cl[0] in ("tail", "build"):
-                st = stitch_clause(g, cl, name, nbinds, fname_ix, lbl_n[0])
+                st = stitch_clause(g, cl, name, nbinds, fname_ix, lbl_n[0],
+                                   input_mode in ("term", "none"))
                 if st is not None:
                     lbl_n[0] += 1
                     lines.append(st)
@@ -877,15 +913,22 @@ def emit_c(src_name, funcs, entry, style, generic=False):
                     lines.append("        rpop(3);")
                     lines.append("        if (arena_i > (arena_n >> 1)) a = gc(a);")
                     lines.append("        continue;")
-                else:                  # чужой хвост — goto-хоп в диспетчере + GC
-                    if fname not in fname_ix:
+                else:                  # чужой хвост
+                    if fname in known_extrns:
+                        # внешняя $EXTRN-встроенная (Lox): обычный call_fn в хвосте
+                        lines.append("        T *na = blist(%d, bs, be, 0);" % astart)
+                        lines.append("        rpop(3);")
+                        lines.append("        T *r = call_fn(%s, na);" % cstr(fname))
+                        lines.append("        return r;")
+                    elif fname not in fname_ix:
                         raise ValueError(f"хвостовой вызов неизвестной функции {fname}")
-                    has_foreign = True
-                    lines.append("        T *na = blist(%d, bs, be, 0);" % astart)
-                    lines.append("        rpop(3);")
-                    lines.append("        if (arena_i > (arena_n >> 1)) na = gc(na);")
-                    lines.append("        f = FN_%s; a = na; goto next_fn;"
-                                 % re.sub(r"[^A-Za-z0-9_]", "_", fname))
+                    else:                  # goto-хоп в диспетчере + GC
+                        has_foreign = True
+                        lines.append("        T *na = blist(%d, bs, be, 0);" % astart)
+                        lines.append("        rpop(3);")
+                        lines.append("        if (arena_i > (arena_n >> 1)) na = gc(na);")
+                        lines.append("        f = FN_%s; a = na; goto next_fn;"
+                                     % re.sub(r"[^A-Za-z0-9_]", "_", fname))
             else:
                 lines.append("        T *r = blist(%d, bs, be, 0);" % bstart)
                 lines.append("        rpop(3); return r;")
@@ -914,9 +957,356 @@ def emit_c(src_name, funcs, entry, style, generic=False):
 
     dispatch = []
     for name, cname, _ in fn_bodies:
-        dispatch.append('    if (!strcmp(fname, "%s")) return %s(args);' % (name, cname))
+        dispatch.append('    if (!strcmp(fname, %s)) return %s(args);' % (cstr(name), cname))
 
     argexpr = "root->sub->sib" if style == "content" else "({ root->sib = 0; root; })"
+
+    # ---- режим входа (--input): xml (по умолчанию) / none / term ----
+    if input_mode == "none":
+        input_open = ("    /* --input none: входа нет, entry вызывается с пустым "
+                      "аргументом */")
+        input_args = ("        T *args = 0;\n"
+                      "        T *root = mk('s', intern(\"\", 0), 0);")
+    elif input_mode == "term":
+        input_open = (
+            '    if (argc < 2) { fprintf(stderr, "usage: %s termfile '
+            '[--bench [reps]]\\n", argv[0]); return 1; }\n'
+            '    FILE *f = fopen(argv[1], "rb");\n'
+            '    if (!f) { perror(argv[1]); return 1; }\n'
+            '    fseek(f, 0, SEEK_END); long flen = ftell(f); fseek(f, 0, SEEK_SET);\n'
+            '    char *fbuf = malloc((size_t)flen + 1);\n'
+            '    if (fread(fbuf, 1, (size_t)flen, f) != (size_t)flen) return 1;\n'
+            '    fbuf[flen] = 0; fclose(f);'
+        )
+        input_args = ("        TP = fbuf;\n"
+                      "        T *args = parse_seq();\n"
+                      "        T *root = args;")
+    else:  # xml (по умолчанию, обратная совместимость)
+        input_open = (
+            '    if (argc < 2) { fprintf(stderr, "usage: %s input.xml '
+            '[--bench [reps]]\\n", argv[0]); return 1; }\n'
+            '    FILE *f = fopen(argv[1], "rb");\n'
+            '    if (!f) { perror(argv[1]); return 1; }\n'
+            '    fseek(f, 0, SEEK_END); long flen = ftell(f); fseek(f, 0, SEEK_SET);\n'
+            '    char *fbuf = malloc((size_t)flen + 1);\n'
+            '    if (fread(fbuf, 1, (size_t)flen, f) != (size_t)flen) return 1;\n'
+            '    fbuf[flen] = 0; fclose(f);'
+        )
+        input_args = ("        const char *p = fbuf;\n"
+                      "        T *root = parse_elem(&p);\n"
+                      "        T *args = %s;" % argexpr)
+
+    # ---- Lox-специфичные встроенные (только --input term/none) ----
+    # В lox_eval.ref / sew_lox.py используются внешние $EXTRN-функции
+    # Ferr Ftick Fclock Fput Fcat Fnl Fj2s Fadd Fsub Fmul Fdiv Fgt Fge
+    # Fjeq Fdeep Fiset, которых нет в базовом рантайме.
+    if input_mode in ("term", "none"):
+        lox_rt_fn = r'''
+/* ---------- Lox-встроенные (субстрат Case C) ----------
+   Представление: атом = kind 's' (name), скобка = kind 'b' (sub — цепочка).
+   Числа — атомы "#%.17g". Ferr(msg, #line) -> "msg\n[line N]\n" + exit 70.
+   Fj2s — Java Double.toString (JDK21, кратчайшее round-trip) с jlox-стриппингом
+   хвостового ".0" (как stringify в lox_py.py). Fjeq — побитовое равенство
+   (NaN==NaN, +0!=-0 — их a.equals(b)). Fcat — конкатенация ВСЕХ аргументов.
+   Fiset(iv, nm, val, state) -> state мутирует поля iv на месте (flds-узел
+   общий у всех оболочек iv). Ftick/Fclock не интернируются (уникальны на каждый
+   вызов; сравниваются только через s.u/Strfy или как числа). */
+static const char *loxrt_str(T *a) {
+    if (a && a->kind == 's' && a->name) return a->name;
+    return "";
+}
+static double loxrt_num(T *a) {
+    const char *s = loxrt_str(a);
+    if (s[0] == '#') s++;
+    return strtod(s, 0);
+}
+static T *loxrt_atom(const char *s) {
+    return mk('s', intern(s, strlen(s)), 0);
+}
+static T *loxrt_bool(int v) {
+    return mk('b', 0, loxrt_atom(v ? "bt" : "bf"));
+}
+static T *loxrt_num_atom(double d) {
+    char buf[64];
+    snprintf(buf, sizeof buf, "#%.17g", d);
+    return loxrt_atom(buf);
+}
+static T *loxrt_num_atom_copy(double d) {
+    char buf[64];
+    snprintf(buf, sizeof buf, "#%.17g", d);
+    char *copy = malloc(strlen(buf) + 1);
+    strcpy(copy, buf);
+    return mk('s', copy, 0);
+}
+static T *fn_Fput(T *a) {
+    fputs(loxrt_str(a), stdout); fflush(stdout);
+    return loxrt_atom("ok");
+}
+static T *fn_Fnl(T *a) { (void)a; return loxrt_atom("\n"); }
+static T *fn_Ferr(T *a) {
+    const char *msg = loxrt_str(a);
+    const char *lns = (a && a->sib) ? loxrt_str(a->sib) : "#0";
+    long ln = strtol(lns[0] == '#' ? lns + 1 : lns, 0, 10);
+    fprintf(stderr, "%s\n[line %ld]\n", msg, ln);
+    fflush(stderr);
+    exit(70);
+}
+static T *fn_Ftick(T *a) {
+    (void)a; static long _t = 0; char b[32];
+    snprintf(b, sizeof b, "#t%ld", ++_t);
+    char *copy = malloc(strlen(b) + 1);
+    strcpy(copy, b);
+    return mk('s', copy, 0);
+}
+static T *fn_Fclock(T *a) {
+    (void)a;
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return loxrt_num_atom_copy((double)ts.tv_sec + (double)ts.tv_nsec / 1e9);
+}
+static T *fn_Fcat(T *a) {
+    size_t n = 0;
+    for (T *x = a; x; x = x->sib) n += strlen(loxrt_str(x));
+    char *buf = malloc(n + 1);
+    char *o = buf;
+    for (T *x = a; x; x = x->sib) {
+        size_t m = strlen(loxrt_str(x));
+        memcpy(o, loxrt_str(x), m); o += m;
+    }
+    *o = 0;
+    T *r = loxrt_atom(buf);
+    free(buf);
+    return r;
+}
+static void loxrt_fmt_java(double d, char *out) {
+    if (d != d) { strcpy(out, "NaN"); return; }
+    if (d == 1.0/0.0) { strcpy(out, "Infinity"); return; }
+    if (d == -1.0/0.0) { strcpy(out, "-Infinity"); return; }
+    unsigned long long bits;
+    memcpy(&bits, &d, sizeof bits);
+    int neg = (int)(bits >> 63);
+    if (d == 0.0) { strcpy(out, neg ? "-0" : "0"); return; }
+    double av = neg ? -d : d;
+    /* кратчайшие round-trip цифры: %.0e .. %.16e, первая округляющаяся обратно */
+    char sci[64];
+    for (int prec = 0; prec <= 16; prec++) {
+        snprintf(sci, sizeof sci, "%.*e", prec, av);
+        if (strtod(sci, 0) == av) break;
+    }
+    char digits[32];
+    int nd = 0;
+    char *epos = strchr(sci, 'e');
+    int k = epos ? atoi(epos + 1) : 0;
+    for (char *p = sci; epos && p < epos; p++)
+        if (*p != '.') digits[nd++] = *p;
+    digits[nd] = 0;
+    while (nd > 1 && digits[nd - 1] == '0') digits[--nd] = 0;
+    char *o = out;
+    if (neg) *o++ = '-';
+    if (k >= -3 && k < 7) {
+        if (k < 0) {
+            *o++ = '0'; *o++ = '.';
+            for (int i = 0; i < -k - 1; i++) *o++ = '0';
+            memcpy(o, digits, (size_t)nd); o += nd;
+        } else if (k >= nd - 1) {
+            memcpy(o, digits, (size_t)nd); o += nd;
+            for (int i = 0; i < k - (nd - 1); i++) *o++ = '0';
+            *o++ = '.'; *o++ = '0';
+        } else {
+            memcpy(o, digits, (size_t)(k + 1)); o += k + 1;
+            *o++ = '.';
+            memcpy(o, digits + k + 1, (size_t)(nd - k - 1)); o += nd - k - 1;
+        }
+    } else {
+        *o++ = digits[0]; *o++ = '.';
+        if (nd > 1) { memcpy(o, digits + 1, (size_t)(nd - 1)); o += nd - 1; }
+        else *o++ = '0';
+        *o++ = 'E';
+        o += sprintf(o, "%d", k);
+    }
+    *o = 0;
+    size_t L = strlen(out);
+    if (L >= 2 && out[L - 2] == '.' && out[L - 1] == '0' && !strchr(out, 'E'))
+        out[L - 2] = 0;
+}
+static T *fn_Fj2s(T *a) {
+    char buf[64];
+    loxrt_fmt_java(loxrt_num(a), buf);
+    return loxrt_atom(buf);
+}
+static T *fn_Fadd(T *a) { return loxrt_num_atom(loxrt_num(a) + loxrt_num(a ? a->sib : 0)); }
+static T *fn_Fsub(T *a) { return loxrt_num_atom(loxrt_num(a) - loxrt_num(a ? a->sib : 0)); }
+static T *fn_Fmul(T *a) { return loxrt_num_atom(loxrt_num(a) * loxrt_num(a ? a->sib : 0)); }
+static T *fn_Fdiv(T *a) { return loxrt_num_atom(loxrt_num(a) / loxrt_num(a ? a->sib : 0)); }
+static T *fn_Fgt(T *a) { return loxrt_bool(loxrt_num(a) > loxrt_num(a ? a->sib : 0)); }
+static T *fn_Fge(T *a) { return loxrt_bool(loxrt_num(a) >= loxrt_num(a ? a->sib : 0)); }
+static T *fn_Fjeq(T *a) {
+    double x = loxrt_num(a), y = loxrt_num(a ? a->sib : 0);
+    return loxrt_bool(memcmp(&x, &y, sizeof(double)) == 0);
+}
+static int loxrt_deep(T *a, T *b);
+static int loxrt_deep_chain(T *a, T *b) {
+    while (a && b) {
+        if (!loxrt_deep(a, b)) return 0;
+        a = a->sib; b = b->sib;
+    }
+    return a == b;
+}
+static int loxrt_deep(T *a, T *b) {
+    if (a == b) return 1;
+    if (!a || !b || a->kind != b->kind) return 0;
+    if (a->kind == 's') {
+        return a->name == b->name ||
+               (a->name && b->name && strcmp(a->name, b->name) == 0);
+    }
+    T *ah = a->sub, *bh = b->sub;
+    if (ah && bh && ah->kind == 's' && bh->kind == 's' && ah->name && bh->name
+        && strcmp(ah->name, bh->name) == 0 && !strcmp(ah->name, "iv")) {
+        T *ai = ah->sib, *bi = bh->sib;   /* identity инстанса = его id */
+        if (!ai || !bi) return ai == bi;
+        if (ai->kind != bi->kind) return 0;
+        return ai->name == bi->name ||
+               (ai->name && bi->name && strcmp(ai->name, bi->name) == 0);
+    }
+    if (ah && bh && ah->kind == 's' && bh->kind == 's' && ah->name && bh->name
+        && strcmp(ah->name, bh->name) == 0 && !strcmp(ah->name, "fv")) {
+        T *au = ah, *bu = bh;             /* identity функции = uid (6-й след.) */
+        for (int i = 0; i < 6 && au; i++) au = au->sib;
+        for (int i = 0; i < 6 && bu; i++) bu = bu->sib;
+        if (!au || !bu) return au == bu;
+        if (au->kind != bu->kind) return 0;
+        return au->name == bu->name ||
+               (au->name && bu->name && strcmp(au->name, bu->name) == 0);
+    }
+    return loxrt_deep_chain(ah, bh);
+}
+static T *fn_Fdeep(T *a) {
+    return loxrt_bool(loxrt_deep(a, a ? a->sib : 0));
+}
+static T *fn_Fiset(T *a) {
+    /* a = iv nm val state; iv=(iv id (flds) cls), поле = (bd nm val) */
+    T *iv = a;
+    T *nm = a ? a->sib : 0;
+    T *val = nm ? nm->sib : 0;
+    T *state = val ? val->sib : 0;
+    if (iv && iv->kind == 'b' && iv->sub && iv->sub->sib && iv->sub->sib->sib) {
+        T *flds = iv->sub->sib->sib;
+        const char *want = loxrt_str(nm);
+        for (T *bd = flds->sub; bd; bd = bd->sib) {
+            if (bd->kind != 'b' || !bd->sub || !bd->sub->sib) continue;
+            const char *have = loxrt_str(bd->sub->sib);
+            if (strcmp(have, want) == 0) {
+                T *nv = val ? mk(val->kind, val->name, val->sub) : 0;
+                bd->sub->sib->sib = nv;
+                return state;
+            }
+        }
+        T *bd = mk('b', 0, 0);
+        T *bhead = mk('s', intern("bd", 2), 0);
+        T *nmn = mk('s', intern(want, strlen(want)), 0);
+        T *nv = val ? mk(val->kind, val->name, val->sub) : 0;
+        bhead->sib = nmn;
+        nmn->sib = nv;
+        bd->sub = bhead;
+        bd->sib = flds->sub;
+        flds->sub = bd;
+    }
+    return state;
+}
+'''
+        lox_rt_dispatch = (
+            '    if (!strcmp(fname, "Ferr")) return fn_Ferr(args);\n'
+            '    if (!strcmp(fname, "Ftick")) return fn_Ftick(args);\n'
+            '    if (!strcmp(fname, "Fclock")) return fn_Fclock(args);\n'
+            '    if (!strcmp(fname, "Fput")) return fn_Fput(args);\n'
+            '    if (!strcmp(fname, "Fcat")) return fn_Fcat(args);\n'
+            '    if (!strcmp(fname, "Fnl")) return fn_Fnl(args);\n'
+            '    if (!strcmp(fname, "Fj2s")) return fn_Fj2s(args);\n'
+            '    if (!strcmp(fname, "Fadd")) return fn_Fadd(args);\n'
+            '    if (!strcmp(fname, "Fsub")) return fn_Fsub(args);\n'
+            '    if (!strcmp(fname, "Fmul")) return fn_Fmul(args);\n'
+            '    if (!strcmp(fname, "Fdiv")) return fn_Fdiv(args);\n'
+            '    if (!strcmp(fname, "Fgt")) return fn_Fgt(args);\n'
+            '    if (!strcmp(fname, "Fge")) return fn_Fge(args);\n'
+            '    if (!strcmp(fname, "Fjeq")) return fn_Fjeq(args);\n'
+            '    if (!strcmp(fname, "Fdeep")) return fn_Fdeep(args);\n'
+            '    if (!strcmp(fname, "Fiset")) return fn_Fiset(args);\n'
+        )
+    else:
+        lox_rt_fn = ""
+        lox_rt_dispatch = ""
+
+    # Парсер Refal-терма включается только в --input term (XML-вывод байт-в-байт как раньше)
+    term_parser = r'''/* ---------- парсер Refal-терма (--input term) ----------
+   Вход lox_eval.ref: (prog (stmts...)). Представление субстрата:
+   атом = kind 's' (name), скобка ( obj* ) = kind 'b' (sub — цепочка).
+   Атомы: всё, что не пробел/(/); '...' и "..." — строковые атомы
+   (допускают пробелы; экранирование \n \t \\ \" — только в "...");
+   #число и пр. — обычные атомы. */
+static const char *TP;
+static T *parse_obj(void);
+
+static void tp_skip(void) {
+    while (*TP == ' ' || *TP == '\t' || *TP == '\n' || *TP == '\r') TP++;
+}
+
+static T *parse_seq(void) {
+    T *head = 0, **pp = &head;
+    for (;;) {
+        tp_skip();
+        if (*TP == 0 || *TP == ')') break;
+        T *o = parse_obj();
+        *pp = o; pp = &o->sib;
+    }
+    return head;
+}
+
+static T *parse_obj(void) {
+    tp_skip();
+    if (*TP == '(') {
+        TP++;
+        T *sub = parse_seq();
+        if (*TP == ')') TP++;
+        return mk('b', 0, sub);
+    }
+    if (*TP == '\'' || *TP == '"') { /* строковый атом */
+        char q = *TP++; char buf[1 << 16]; size_t n = 0;
+        while (*TP && *TP != q) {
+            if (q == '"' && *TP == '\\' && TP[1]) {
+                char e = *++TP;
+                if (e == 'n') buf[n++] = '\n';
+                else if (e == 't') buf[n++] = '\t';
+                else if (e == 'r') buf[n++] = '\r';
+                else buf[n++] = e;
+                TP++;
+            } else buf[n++] = *TP++;
+        }
+        if (*TP == q) TP++;
+        buf[n] = 0;
+        return mk('s', intern(buf, n), 0);
+    }
+    const char *start = TP;           /* незакавыченный атом */
+    while (*TP && *TP != ' ' && *TP != '\t' && *TP != '\n' && *TP != '\r'
+           && *TP != '(' && *TP != ')' && *TP != '\'' && *TP != '"') TP++;
+    size_t n = (size_t)(TP - start);
+    return mk('s', intern(start, n), 0);
+}
+
+''' if input_mode == "term" else ""
+
+    # s-переменная как любой объект — только term/none (XML-путь байт-в-байт прежний)
+    if input_mode in ("term", "none"):
+        oeq_fn = ("static int oeq(T *a, T *b) {\n"
+                  "    if (a == b) return 1;\n"
+                  "    if (!a || !b || a->kind != b->kind || a->name != b->name) return 0;\n"
+                  "    if (a->kind == 's') return 1;\n"
+                  "    return teq(a->sub, b->sub);\n"
+                  "}\n\n")
+        svar_kind = "/* s-var: любой один объект */"
+        svar_repeat = "!oeq(bs[p.bind], v)"
+    else:
+        oeq_fn, svar_kind, svar_repeat = "", "if (v->kind != 's') return 0;", \
+            "bs[p.bind]->name != v->name"
 
     code = C_RUNTIME % {
         "PATS": ",\n".join("    " + pnode(t) for t in g.pats),
@@ -926,6 +1316,14 @@ def emit_c(src_name, funcs, entry, style, generic=False):
         "ENTRY": re.sub(r"[^A-Za-z0-9_]", "_", entry),
         "STYLE": style,
         "ARGEXPR": argexpr,
+        "INPUT_OPEN": input_open,
+        "INPUT_ARGS": input_args,
+        "LOX_RT_FN": lox_rt_fn,
+        "TERM_PARSER": term_parser,
+        "OEQ_FN": oeq_fn,
+        "SVAR_KIND": svar_kind,
+        "SVAR_REPEAT": svar_repeat,
+        "LOX_RT_DISPATCH": lox_rt_dispatch,
         "SOURCE": src_name,
         "NCONSTS": str(max(len(g.constants), 1)),
         "NCONSTACT": str(len(g.constants)),
@@ -947,7 +1345,7 @@ def collect_atoms(item):
 
 def main():
     args = sys.argv[1:]
-    entry, style, generic = None, "content", False
+    entry, style, generic, input_mode = None, "content", False, "xml"
     files = []
     i = 0
     while i < len(args):
@@ -955,6 +1353,8 @@ def main():
             entry = args[i + 1]; i += 2
         elif args[i] == "--style":
             style = args[i + 1]; i += 2
+        elif args[i] == "--input":
+            input_mode = args[i + 1]; i += 2
         elif args[i] == "--generic":
             generic = True; i += 1
         else:
@@ -971,8 +1371,10 @@ def main():
         print(f"нет функции {entry}; есть: {sorted(known)}", file=sys.stderr); sys.exit(1)
     if style not in ("doc", "content"):
         print("--style должен быть doc или content", file=sys.stderr); sys.exit(1)
+    if input_mode not in ("xml", "none", "term"):
+        print("--input должен быть xml, none или term", file=sys.stderr); sys.exit(1)
 
-    sys.stdout.write(emit_c(files[0], funcs, entry, style, generic))
+    sys.stdout.write(emit_c(files[0], funcs, entry, style, generic, input_mode))
 
 
 if __name__ == "__main__":

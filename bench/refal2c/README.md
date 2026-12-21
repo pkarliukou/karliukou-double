@@ -21,6 +21,18 @@ gcc -O2 -o gen_r2 gen_r2.c -lpthread      # -O3 -march=native ещё ~+15%
 * `--style doc|content` — `content`: entry получает контент корня (драйвер
   `Gscp_2.ref`: `VT { ((Go ) e.1) = <Gmst1 e.1> ; }`); `doc`: entry получает
   весь терм документа (`Gscp_ref`: `$ENTRY VT { ((s.103 ) e.101 ) = ... }`).
+* `--input xml|none|term` — режим входа сгенерированной программы (по умолчанию
+  `xml`): `none` — entry вызывается с пустым аргументом (шитые остатки
+  `sew_lox.py`, `sew_run.sh`); `term` — вход читается как Refal-терм
+  (`lox_eval.ref` Кейса C: `(prog (stmts...))` из `lox_py.py --term`). В
+  `term|none` s-переменная — любой один объект (атом или скобка), а не только
+  атом, и доступны встроенные Case C (`Ferr Ftick Fclock Fput Fcat Fnl Fj2s
+  Fadd Fsub Fmul Fdiv Fgt Fge Fjeq Fdeep Fiset`). XML-режим генерирует
+  байт-в-байт тот же C, что и раньше.
+* `split_runfn.py` / `split_tu.py` — расщепление сшитого остатка для
+  multi-TU сборки огромных TU (лекарство от OOM cc1, см. `sew_run.sh`):
+  `refal2c.py ... --input none | split_runfn.py > x.split.c`, далее либо
+  `gcc x.split.c`, либо `split_tu.py x.split.c x.tu && gcc x.tu/*.c`.
 
 ## Семантика (единая, подтверждена пробой своим рантаймом стенда)
 
