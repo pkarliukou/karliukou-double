@@ -111,7 +111,7 @@ via GitHub Issues of this repository.
 Verified-specialization services — interpreter speedups with golden-oracle proof,
 equivalence migrations for legacy rules/XML estates, and acceptance harnesses for
 AI-generated code — are available on a fixed-fee basis (2-week audit first).
-Open an issue here or reach out at <https://github.com/pkarliukou>:
+Email <hello@pkarliukou.com> or open an issue here:
 the first step is a free 20-minute triage call, no pitch deck.
 Independent verification sources live in the companion repository:
 <https://github.com/pkarliukou/golden-tests>.
