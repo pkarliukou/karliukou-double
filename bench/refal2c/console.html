@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karliukou Verified Tools — Console Prototype</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#111a2b; --panel2:#0e1626; --line:#22314d;
+    --txt:#e6edf7; --mut:#8fa3bf; --acc:#2dd4bf; --acc2:#38bdf8;
+    --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:15px}
+  header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#101b31,#0d1526);flex-wrap:wrap}
+  .logo{width:38px;height:38px;border-radius:10px;background:#0f2a2e;border:1px solid #155e56;display:flex;align-items:center;justify-content:center;color:var(--acc);font-weight:800;font-family:var(--mono)}
+  h1{font-size:18px;margin:0} .sub{color:var(--mut);font-size:12.5px;margin-top:2px}
+  .spacer{flex:1}
+  .pill{font-family:var(--mono);font-size:11.5px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--mut)}
+  .pill b{color:var(--ok);font-weight:600}
+  nav{display:flex;gap:8px;padding:10px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:#0d1526}
+  nav button{background:transparent;border:1px solid var(--line);color:var(--mut);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13.5px;font-family:inherit}
+  nav button.active{background:#123238;border-color:#155e56;color:var(--acc)}
+  nav button:hover{color:var(--txt)}
+  main{padding:22px;max-width:1180px;margin:0 auto}
+  section.view{display:none} section.view.active{display:block}
+  h2{font-size:20px;margin:4px 0 6px} .lede{color:var(--mut);margin:0 0 18px;max-width:760px;line-height:1.5}
+  .grid{display:grid;gap:14px} .g3{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))} .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .kpi .n{font-size:26px;font-weight:800;font-family:var(--mono)} .kpi .l{color:var(--mut);font-size:12.5px;margin-top:4px}
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)} .acc{color:var(--acc)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{color:var(--mut);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  td{padding:9px 10px;border-bottom:1px solid #182740;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:8px}
+  .tag{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+  .tag.pass{color:var(--ok);border-color:#14532d} .tag.fail{color:var(--bad);border-color:#7f1d1d} .tag.idle{color:var(--mut)}
+  .barwrap{margin:10px 0} .barlab{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mut);margin-bottom:4px}
+  .bar{height:12px;background:#0a1424;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+  button.btn{background:#123238;border:1px solid #155e56;color:var(--acc);padding:9px 16px;border-radius:9px;cursor:pointer;font-size:14px;font-family:inherit}
+  button.btn:hover{background:#17414a} button.btn:disabled{opacity:.5;cursor:wait}
+  button.chip{background:var(--panel2);border:1px solid var(--line);color:var(--mut);padding:7px 12px;border-radius:999px;cursor:pointer;font-size:12.5px;font-family:var(--mono)}
+  button.chip.active{color:var(--acc);border-color:#155e56;background:#123238}
+  select,input[type=text],input[type=number]{background:#0a1424;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px 10px;font-family:var(--mono);font-size:13px}
+  label{font-size:12.5px;color:var(--mut);display:block;margin:0 0 6px}
+  .term{background:#050a12;border:1px solid var(--line);border-radius:12px;padding:16px;font-family:var(--mono);font-size:12.8px;line-height:1.65;white-space:pre-wrap;word-break:break-word;min-height:190px;color:#c9d8ee}
+  .term .k{color:#7dd3fc}.term .s{color:#86efac}.term .bad{color:var(--bad)}.term .dim{color:#5b6b82}
+  .prog{height:8px;background:#0a1424;border:1px solid var(--line);border-radius:6px;overflow:hidden;display:none;margin-top:12px}
+  .prog>i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:12px 0}
+  .note{color:var(--mut);font-size:13px;line-height:1.55}
+  .verdict{font-family:var(--mono);font-size:13px;padding:10px 14px;border-radius:9px;border:1px solid var(--line);margin-top:12px;display:none}
+  .verdict.okv{display:block;color:var(--ok);border-color:#14532d;background:#06231a}
+  .verdict.badv{display:block;color:var(--bad);border-color:#7f1d1d;background:#2a0d0d}
+  .stage{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+  .st{flex:1;min-width:130px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--mut)}
+  .st b{display:block;color:var(--txt);font-size:13.5px;margin-bottom:2px}
+  .st .arw{color:var(--acc)}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .big{font-size:30px;font-weight:800;font-family:var(--mono)}
+  footer{max-width:1180px;margin:0 auto;padding:0 22px 28px;color:var(--mut);font-size:12.5px;line-height:1.6}
+  code{font-family:var(--mono);background:#0a1424;padding:1px 6px;border-radius:5px;border:1px solid var(--line);font-size:12px}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">VK</div>
+  <div>
+    <h1>Verified Karliukou Tools</h1>
+    <div class="sub">Oracle-first console for supercompilation, golden suites, agent/MCP tools &amp; energy benchmarks — prototype</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="pill" id="pill-k">karliukou-double <b>main @…</b></span>
+  <span class="pill">golden-tests <b>@105cd1f</b></span>
+  <span class="pill">mcp_selftest <b>26/26</b></span>
+</header>
+
+<nav id="nav">
+  <button data-v="overview" class="active">Overview</button>
+  <button data-v="bench">Verify &amp; Benchmark</button>
+  <button data-v="agent">Agent / MCP Console</button>
+  <button data-v="tier3">Tier-3 Acceptance Loop</button>
+  <button data-v="energy">Energy Calculator</button>
+  <button data-v="suites">Golden Suites</button>
+</nav>
+
+<main>
+<!-- ============ OVERVIEW ============ -->
+<section class="view active" id="overview">
+  <h2>Proof at a glance</h2>
+  <p class="lede">Every number below is reproducible from the public repos. The interface rule: <b style="color:var(--txt)">no speedup is ever displayed without its oracle result next to it.</b></p>
+  <div class="grid g3">
+    <div class="card kpi"><div class="n acc">×3777.4</div><div class="l">StepSpeedup TMDoublePQ — Table 8 reproduced exactly (1 960 475 → 519 steps)</div></div>
+    <div class="card kpi"><div class="n ok">1000<span style="color:var(--mut);font-size:16px">/0</span></div><div class="l">Golden-1000 equivalence — zero divergences</div></div>
+    <div class="card kpi"><div class="n ok">90<span style="color:var(--mut);font-size:16px">/90</span></div><div class="l">XSLT goldens passing</div></div>
+    <div class="card kpi"><div class="n ok">10<span style="color:var(--mut);font-size:16px">/10</span></div><div class="l">DSL goldens vs real Langium CLI</div></div>
+    <div class="card kpi"><div class="n ok">239<span style="color:var(--mut);font-size:16px">/0</span></div><div class="l">Lox Crafting-Interpreters suite (substrate &amp; sewn)</div></div>
+    <div class="card kpi"><div class="n warn">26<span style="color:var(--mut);font-size:16px">/26</span></div><div class="l">MCP selftest — guards included, no vacuous-ok</div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card">
+      <b>Wall-time speedup vs input size</b> <span style="color:var(--mut);font-size:12px">(log scale; startup floor at small n)</span>
+      <div class="barwrap"><div class="barlab"><span>n = 16</span><span>×58</span></div><div class="bar"><i style="width:49%"></i></div></div>
+      <div class="barwrap"><div class="barlab"><span>n = 64</span><span>×1,064</span></div><div class="bar"><i style="width:84%"></i></div></div>
+      <div class="barwrap"><div class="barlab"><span>n = 1024 (“hour → second”)</span><span>×~4,200</span></div><div class="bar"><i style="width:100%"></i></div></div>
+      <p class="note">Step ratio (×3777) is size-independent; wall-time ratio grows with n because fixed process-start cost (~7–13 ms) dominates small inputs. The UI always shows both.</p>
+    </div>
+    <div class="card">
+      <b>Honest negatives — shown, not hidden</b>
+      <table>
+        <tr><td>Sewn Lox vs jlox</td><td class="warn">slower — stitching ≠ automatic win; bench decides per workload</td></tr>
+        <tr><td>Residual XSLT vs libxml2</td><td>within ~2× of native — close, not magic</td></tr>
+        <tr><td>Fake-bench detection</td><td class="ok">external slope cross-check catches inflated timings (see Benchmark tab)</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ BENCH ============ -->
+<section class="view" id="bench">
+  <h2>Verify &amp; Benchmark</h2>
+  <p class="lede">A benchmark result is only as good as its cross-check. The tool measures an <b style="color:var(--txt)">external slope</b> (wall time of the whole process) against the binary’s self-reported mean. One-sided rule: slope ≫ reported = inconsistent (fraud/broken harness); slope &lt; reported = legitimate warmup mean.</p>
+  <div class="card">
+    <div class="row">
+      <div><label>Binary under test</label>
+        <button class="chip active" id="preset-honest" onclick="setPreset('honest')">honest binary (gen_r1)</button>
+        <button class="chip" id="preset-fake" onclick="setPreset('fake')">suspicious script (claims ~1000 µs, sleeps 50 ms)</button>
+      </div>
+      <div><label>Size n</label>
+        <select id="bench-n"><option>16</option><option selected>64</option><option>256</option></select>
+      </div>
+      <div><label>Repetitions</label><select id="bench-reps"><option>3</option><option selected>5</option><option>10</option></select></div>
+      <button class="btn" id="bench-run" onclick="runBench()">▶ Run bench + cross-check</button>
+    </div>
+    <div class="prog" id="bench-prog"><i></i></div>
+    <div id="bench-out" class="hide">
+      <table>
+        <tr><th>n</th><th>Reported mean (binary)</th><th>External slope (wall÷reps)</th><th>Slope check</th></tr>
+        <tr><td id="bo-n">64</td><td id="bo-rep" style="font-family:var(--mono)">1034.8 µs/rep</td><td id="bo-ext" style="font-family:var(--mono)">553.3 µs/rep</td><td id="bo-verd"></td></tr>
+      </table>
+      <div class="verdict" id="bench-verdict"></div>
+      <div class="term" id="bench-json" style="margin-top:12px"></div>
+    </div>
+  </div>
+  <p class="note">Guards (patched in <code>1e24108</code>): empty <code>sizes</code>/<code>reps</code>, missing golden, missing binary → exit 1, <code>ok:false</code>, pure JSON — never a traceback, never a vacuous <code>ok:true</code> with empty results.</p>
+</section>
+
+<!-- ============ AGENT / MCP ============ -->
+<section class="view" id="agent">
+  <h2>Agent / MCP Console</h2>
+  <p class="lede">The same operations the MCP server exposes to agents — <code>generate</code>, <code>verify</code>, <code>bench</code>, <code>oracle</code>, <code>run</code> — with argument validation (<code>-32602</code>) and protocol negotiation (fallback <code>2025-06-18</code>) visible instead of silent.</p>
+  <div class="grid g2">
+    <div class="card">
+      <b>Operation</b>
+      <div class="row" id="op-row">
+        <button class="chip active" data-op="generate">generate</button>
+        <button class="chip" data-op="verify">verify</button>
+        <button class="chip" data-op="bench">bench</button>
+        <button class="chip" data-op="oracle">oracle</button>
+        <button class="chip" data-op="run">run</button>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>Input mode (<code>--input</code>)</label>
+          <select id="in-mode" style="width:100%"><option value="term">term</option><option value="xml">xml</option><option value="none">none</option></select>
+        </div>
+        <div style="flex:2"><label>Term input (for generate)</label>
+          <input type="text" id="in-text" value="#41" style="width:100%"></div>
+      </div>
+      <b style="display:block;margin:10px 0 4px">Try a guard / failure</b>
+      <div class="row">
+        <button class="chip evil" data-evil="empty">sizes="" (empty)</button>
+        <button class="chip evil" data-evil="golden">oracle: missing golden</button>
+        <button class="chip evil" data-evil="binary">run: missing binary</button>
+        <button class="chip evil" data-evil="badarg">MCP: wrong-typed arg</button>
+      </div>
+      <button class="btn" onclick="runOp()" style="margin-top:8px">▶ Execute</button>
+      <p class="note" style="margin-top:10px">MCP protocol: <code>2025-06-18</code> negotiated (fallback when client requests unknown version). Schema: <code>input ∈ {xml, term, none}</code>; <code>sizes</code> must be non-empty.</p>
+    </div>
+    <div>
+      <div class="term" id="agent-term"><span class="dim">// output pane — every result is one JSON object, exit code mirrors ok</span></div>
+      <div class="card" style="margin-top:14px">
+        <b>MCP tools exposed</b>
+        <table>
+          <tr><th>tool</th><th>key args</th><th>validation</th></tr>
+          <tr><td><code>generate</code></td><td>input_file, input=xml|term|none</td><td>enum-checked</td></tr>
+          <tr><td><code>verify</code></td><td>sizes[]</td><td>non-empty or -32602</td></tr>
+          <tr><td><code>bench</code></td><td>sizes[], reps</td><td>slope cross-check</td></tr>
+          <tr><td><code>oracle</code></td><td>golden_id</td><td>missing golden ⇒ ok:false</td></tr>
+          <tr><td><code>run</code></td><td>binary, args</td><td>OSError ⇒ exit 127 JSON</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TIER3 ============ -->
+<section class="view" id="tier3">
+  <h2>Tier-3 Acceptance Loop</h2>
+  <p class="lede">LLM-generated candidates are admitted only by oracle: compile → golden equivalence → bench cross-check. Rejection reasons are first-class output — that’s the product.</p>
+  <div class="stage">
+    <div class="st"><b>1 · Generate</b>candidate code/terms from LLM</div><div class="st"><b>2 · Compile</b>reject on build failure</div>
+    <div class="st"><b>3 · Oracle</b>golden corpus equivalence</div><div class="st"><b>4 · Bench</b>external slope cross-check</div>
+    <div class="st"><b>5 · Admit</b>only if all gates pass</div>
+  </div>
+  <div class="card">
+    <div class="row"><button class="btn" id="t3-run" onclick="loadTier3()">⟳ Refresh — real journal (tier3/log.jsonl)</button><span class="note" id="t3-summary">idle — 5 candidates queued</span></div>
+    <table>
+      <tr><th>Iteration</th><th>Verify</th><th>Geo ×</th><th>Random holdout</th><th>Verdict</th></tr>
+      <tr data-trow><td><code>T3-001</code> residual loop unroll</td><td>—</td><td>—</td><td>—</td><td><span class="tag idle">queued</span></td></tr>
+      <tr data-trow><td><code>T3-002</code> “optimised” string cat</td><td>—</td><td>—</td><td>—</td><td><span class="tag idle">queued</span></td></tr>
+      <tr data-trow><td><code>T3-003</code> fast path (self-reported)</td><td>—</td><td>—</td><td>—</td><td><span class="tag idle">queued</span></td></tr>
+      <tr data-trow><td><code>T3-004</code> refactored dispatcher</td><td>—</td><td>—</td><td>—</td><td><span class="tag idle">queued</span></td></tr>
+      <tr data-trow><td><code>T3-005</code> term-mode atom fix</td><td>—</td><td>—</td><td>—</td><td><span class="tag idle">queued</span></td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============ ENERGY ============ -->
+<section class="view" id="energy">
+  <h2>Energy Calculator</h2>
+  <p class="lede">From <code>ENERGY_EVALUATION.md</code>: E = P × t, incremental watts, measured Xeon medians. Percentage saved is platform-independent; absolute kWh depends on the charging model — pick yours.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="row">
+        <div style="flex:1"><label>Workload (measured)</label>
+          <select id="e-n" style="width:100%">
+            <option value="16">n=16 — 0.564 s vs 0.0097 s</option>
+            <option value="64" selected>n=64 — 13.72 s vs 0.0129 s</option>
+            <option value="1024">n=1024 — ~3600 s vs 0.86 s (“hour→second”)</option>
+          </select></div>
+        <div style="flex:1"><label>Charging model (incremental W)</label>
+          <select id="e-p" style="width:100%">
+            <option value="15">VM slice — 15 W/core</option>
+            <option value="25" selected>VM slice — 25 W/core</option>
+            <option value="45">Dedicated core — 45 W</option>
+            <option value="150">Whole server incr. — 150 W</option>
+            <option value="300">Whole server total — 300 W</option>
+          </select></div>
+      </div>
+      <label>Runs per day: <b id="e-runs-lab" style="color:var(--acc)">1000</b></label>
+      <input type="range" id="e-runs" min="10" max="10000" step="10" value="1000">
+      <p class="note">VM note: no RAPL inside a VM (verified in this sandbox) — attribution is vCPU-seconds × per-core watts, ±20–30%. Dedicated server: RAPL/IPMI exact, but idle baseline (100–200 W × 24/7) is charged to you alone.</p>
+    </div>
+    <div class="card">
+      <div class="l" style="color:var(--mut);font-size:12.5px">SAVED PER RUN</div>
+      <div class="big acc" id="e-perrun">—</div>
+      <div class="grid g3" style="margin-top:12px">
+        <div><div class="l" style="color:var(--mut);font-size:12px">per day</div><div id="e-day" style="font-family:var(--mono);font-size:18px">—</div></div>
+        <div><div class="l" style="color:var(--mut);font-size:12px">per year</div><div id="e-year" style="font-family:var(--mono);font-size:18px">—</div></div>
+        <div><div class="l" style="color:var(--mut);font-size:12px">value @ €0.20/kWh</div><div id="e-eur" style="font-family:var(--mono);font-size:18px">—</div></div>
+      </div>
+      <div style="margin-top:12px;font-size:13.5px">Core-hours freed: <b id="e-core" style="font-family:var(--mono)">—</b> <span style="color:var(--mut)">(the capacity prize — typically ~10× the electricity value)</span></div>
+      <div id="e-pct" style="margin-top:8px;color:var(--ok);font-family:var(--mono)"></div>
+      <button class="btn" id="e-measure" onclick="measureEnergy()" style="margin-top:14px">▶ Measure on server (real run)</button>
+      <div id="e-measured" class="note" style="margin-top:10px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SUITES ============ -->
+<section class="view" id="suites">
+  <h2>Golden Suites — both repositories</h2>
+  <p class="lede">Single source of truth for “it works”: every suite, both repos, one screen. (Paths are script-relative or env-overridable since the E1 fixes — no author-machine literals.)</p>
+  <div class="card">
+    <table>
+      <tr><th><span class="dot"></span>Suite</th><th>Repo</th><th>Result</th><th>Oracle source</th></tr>
+      <tr><td>mcp_selftest</td><td>karliukou-double</td><td class="ok">26/26 PASS</td><td>self-checks + guards</td></tr>
+      <tr><td>verify.sh (Table 8)</td><td>karliukou-double</td><td class="ok">OK — 1960475/519/×3777.4; s2=2n²+7 ∀n</td><td>2001 reference + paper tables</td></tr>
+      <tr><td>golden-1000</td><td>karliukou-double</td><td class="ok">1000/0 divergences</td><td>generated corpus</td></tr>
+      <tr><td>pipeline</td><td>karliukou-double</td><td class="ok">12/12 ACCEPTED</td><td>stage-wise goldens</td></tr>
+      <tr><td>fam matrix</td><td>karliukou-double</td><td class="ok">ВСЁ СОШЛОСЬ</td><td>family matrix vs reference</td></tr>
+      <tr><td>XSLT goldens</td><td>golden-tests</td><td class="ok">90/90</td><td>Saxon vs goldens</td></tr>
+      <tr><td>DSL goldens</td><td>golden-tests</td><td class="ok">10/10</td><td>real Langium CLI</td></tr>
+      <tr><td>Lox substrate suite</td><td>golden-tests</td><td class="ok">239/0/15 · 556 exp.</td><td>Crafting Interpreters (external)</td></tr>
+      <tr><td>Lox sewn suite</td><td>golden-tests</td><td class="ok">239/0/15 · 556 exp.</td><td>same external suite, stitched C</td></tr>
+    </table>
+  </div>
+  <p class="note" style="margin-top:12px">Remote GitHub Actions was rate-limited during the scan; the local runs above are the CI-equivalent evidence. Open item: <code>ci.yml</code> step name now correctly reads 26/26 (commit <code>29afea4</code>).</p>
+</section>
+</main>
+
+<footer>
+  <b style="color:var(--txt)">Design principles baked into this interface</b><br>
+  1) Oracle before speedup — every speed number sits next to its equivalence result. &nbsp;
+  2) Machine-readable first — one JSON object per operation, exit code mirrors <code>ok</code>, errors are data, not tracebacks. &nbsp;
+  3) Fail loud — vacuous success is a bug class here (guards shipped in <code>1e24108</code>). &nbsp;
+  4) Honest negatives visible — slower-than-jlox is displayed, not buried. &nbsp;
+  5) Portable by default — script-relative paths, env overrides (<code>REF5_DIR</code>, <code>NODE</code>, <code>CRAFTINGINTERPRETERS</code>…), runs on your machine in three commands.
+  <br>Prototype with simulated execution over real measured data — 2026-12-22.
+</footer>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+$$('#nav button').forEach(b=>b.onclick=()=>{
+  $$('#nav button').forEach(x=>x.classList.toggle('active',x===b));
+  $$('.view').forEach(v=>v.classList.toggle('active',v.id===b.dataset.v));
+  if(b.dataset.v==='tier3') loadTier3();
+});
+async function api(path, body){
+  const r = await fetch(path, body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
+  return r.json();
+}
+async function loadStatus(){
+  try{
+    const d = await api('/api/status');
+    if(d.git_head) $('#pill-k').innerHTML = 'karliukou-double <b>main @'+d.git_head+'</b>';
+  }catch(e){ /* сервер недоступен — статика остаётся */ }
+}
+
+/* ---- Bench: honest = real server run; suspicious = labeled simulation ---- */
+let preset='honest';
+function setPreset(p){ preset=p;
+  $('#preset-honest').classList.toggle('active',p==='honest');
+  $('#preset-fake').classList.toggle('active',p==='fake');
+}
+function fitProgress(btn, prog){
+  const bar=prog.querySelector('i'); bar.style.width='0%'; prog.style.display='block'; btn.disabled=true;
+  const iv=setInterval(()=>{ const w=parseFloat(bar.style.width)||0; if(w<90) bar.style.width=(w+Math.random()*14)+'%'; },160);
+  return ()=>{ clearInterval(iv); bar.style.width='100%'; btn.disabled=false; };
+}
+async function runBench(){
+  const btn=$('#bench-run'), prog=$('#bench-prog');
+  const done=fitProgress(btn, prog);
+  $('#bench-out').classList.add('hide'); $('#bench-verdict').className='verdict';
+  const n=+$('#bench-n').value, reps=+$('#bench-reps').value;
+  let data;
+  if(preset==='fake'){
+    await new Promise(r=>setTimeout(r,700));
+    data={ok:false,command:'bench',bench_check:'inconsistent',results:[{n:n,warm_us:1000.0,bench_external_us:50030.9,bench_check:'inconsistent'}],simulation:true};
+  }else{
+    try{ data = await api('/api/op',{op:'bench',sizes:[n],reps:reps}); }
+    catch(e){ data={ok:false,error:'server unavailable: '+e.message}; }
+  }
+  done();
+  const r0=(data.results&&data.results[0])||{};
+  $('#bo-n').textContent=n;
+  $('#bo-rep').textContent=preset==='fake'? '1000.0 µs/rep (claimed, SIMULATION)' : (r0.warm_us!=null? r0.warm_us+' µs/rep (median, reported)' : '—');
+  $('#bo-ext').textContent=r0.bench_external_us!=null? r0.bench_external_us+' µs/rep' : '—';
+  const verd=$('#bench-verdict'), chk=r0.bench_check;
+  if(chk==='inconsistent'){
+    $('#bo-verd').innerHTML='<span class="tag fail">INCONSISTENT</span>';
+    verd.className='verdict badv';
+    verd.textContent='✕ bench_check: inconsistent — external slope '+r0.bench_external_us+' µs/rep ≫ reported '+r0.warm_us+' µs/rep (tolerance max(35%, 25 µs)). Exit 1.'+(preset==='fake'?' (simulated preset — server not called)':'');
+  }else if(chk==='ok'){
+    $('#bo-verd').innerHTML='<span class="tag pass">CONSISTENT</span>';
+    verd.className='verdict okv';
+    verd.textContent='✓ bench_check: ok — внешний slope не превышает reported (one-sided check; slope < reported — легитимная warmup-семантика). Выполнено на сервере.';
+  }else{
+    $('#bo-verd').innerHTML='<span class="tag fail">'+(data.error?'ERROR':'—')+'</span>';
+    verd.className='verdict badv';
+    verd.textContent='✕ '+(data.error||'нет результата кросс-чека (bench_check='+chk+')');
+  }
+  const term=$('#bench-json');
+  term.textContent='// bench output'+(preset==='fake'?' (SIMULATION — suspicious preset not sent to server)':' (real, via agent_tool)')+'\n'+JSON.stringify(data,null,2).slice(0,3500);
+  $('#bench-out').classList.remove('hide');
+}
+
+/* ---- Agent console: every button = real /api/op call ---- */
+let op='generate', evil=null;
+$$('#op-row .chip').forEach(c=>c.onclick=()=>{ $$('#op-row .chip').forEach(x=>x.classList.toggle('active',x===c)); op=c.dataset.op; evil=null; $$('.evil').forEach(x=>x.classList.remove('active')); });
+$$('.evil').forEach(c=>c.onclick=()=>{ $$('.evil').forEach(x=>x.classList.toggle('active',x===c)); evil=c.dataset.evil; });
+async function runOp(){
+  const t=$('#agent-term'), mode=$('#in-mode').value;
+  let body, label;
+  if(evil==='empty'){ body={op:'verify',sizes:[]}; label='guard: empty sizes'; }
+  else if(evil==='golden'){ body={op:'oracle',n:999999}; label='guard: missing golden'; }
+  else if(evil==='binary'){ body={op:'run',binary:'missing',n:64}; label='guard: missing binary'; }
+  else if(evil==='badarg'){ body={op:'verify',sizes:'oops'}; label='MCP validation: wrong type'; }
+  else if(op==='generate'){ body={op:'generate',input_mode:mode}; label='generate (input='+mode+')'; }
+  else if(op==='verify'){ body={op:'verify',sizes:[16,64]}; label='verify 16,64'; }
+  else if(op==='bench'){ body={op:'bench',sizes:[64],reps:3}; label='bench n=64'; }
+  else if(op==='oracle'){ body={op:'oracle',n:64}; label='oracle n=64'; }
+  else { body={op:'run',binary:'base',n:64}; label='run base n=64'; }
+  t.textContent='// '+label+' — calling server…';
+  try{
+    const data=await api('/api/op',body);
+    t.textContent='// '+label+' (real server response)\n'+JSON.stringify(data,null,2).slice(0,4500);
+  }catch(e){
+    t.textContent='// '+label+'\n'+JSON.stringify({ok:false,error:'server unavailable: '+e.message},null,2);
+  }
+}
+
+/* ---- Tier3: real journal ---- */
+async function loadTier3(){
+  const sum=$('#t3-summary');
+  try{
+    const d=await api('/api/tier3');
+    $$('[data-trow]').forEach(r=>r.remove());
+    const tb=$('#t3-body')||document.querySelector('#tier3 table');
+    const rows=d.rows||[];
+    rows.forEach(row=>{
+      const tr=document.createElement('tr');
+      const verdict=row.verdict==='ACCEPTED'?'<span class="tag pass">ACCEPTED</span>':'<span class="tag fail">REJECTED</span>';
+      tr.innerHTML='<td><code>#'+row.iteration+'</code> '+ (row.note||'') +'</td><td>'+row.verify+'</td><td>'+(row.geo_speedup!=null?('×'+row.geo_speedup):'—')+'</td><td>'+(row.random!=null?row.random:'— (до holdout)')+'</td><td>'+verdict+'</td>';
+      tb.appendChild(tr);
+    });
+    sum.innerHTML='real journal: <b>'+(d.iterations_used||0)+'</b> iterations used, <b>'+(d.iterations_left||0)+'</b> left · last verdict: <b>'+(d.last_verdict||'—')+'</b>';
+  }catch(e){ sum.textContent='tier3 journal unavailable (server down?)'; }
+}
+
+/* ---- Energy calculator (model over measured medians) ---- */
+const EW={'16':[0.5642,0.0097],'64':[13.7189,0.0129],'1024':[3600,0.8599]};
+function updEnergy(){
+  const [tr,ts]=EW[$('#e-n').value], P=+$('#e-p').value, runs=+$('#e-runs').value;
+  $('#e-runs-lab').textContent=runs.toLocaleString('en-US');
+  const perRun=P*(tr-ts)/3.6e6, day=perRun*runs, yr=day*365;
+  const coreDay=(tr-ts)/3600*runs;
+  $('#e-perrun').textContent=perRun>=0.001? perRun.toFixed(4)+' kWh' : (perRun*3.6e6).toFixed(1)+' J';
+  $('#e-day').textContent=day>=1? day.toFixed(1)+' kWh' : (day*1000).toFixed(0)+' Wh';
+  $('#e-year').textContent=yr>=1000? (yr/1000).toFixed(2)+' MWh' : yr.toFixed(0)+' kWh';
+  $('#e-eur').textContent='≈ €'+(yr*0.20).toLocaleString('en-US',{maximumFractionDigits:0});
+  $('#e-core').textContent=coreDay>=1? coreDay.toFixed(coreDay<10?1:0)+' core-h/day' : (coreDay*60).toFixed(1)+' core-min/day';
+  $('#e-pct').textContent='saved: '+((1-ts/tr)*100).toFixed(2)+'% of busy energy  ·  interp '+(P*tr>=1000?(P*tr/1000).toFixed(1)+' kJ':(P*tr).toFixed(0)+' J')+' → resid '+(P*ts<1?(P*ts).toFixed(2)+' J':(P*ts).toFixed(1)+' J');
+}
+['e-n','e-p','e-runs'].forEach(id=>$('#'+id).addEventListener('input',updEnergy));
+
+/* ---- Energy: real server-side measurement (RAPL on bare metal, model in VM) ---- */
+async function measureEnergy(){
+  const out=$('#e-measured'), btn=$('#e-measure');
+  const n=+$('#e-n').value;
+  btn.disabled=true; out.textContent='measuring on server (n='+n+', 3 reps)…';
+  try{
+    const d=await api('/api/energy',{n:n,reps:3});
+    out.innerHTML='';
+    const div=document.createElement('div');
+    div.innerHTML='<b>mode: '+d.mode+'</b> · median '+d.median_s+' s/run · <b>'+d.median_joules_pkg+' J/run</b> (package)'+(d.median_joules_incremental!=null?(' · incremental '+d.median_joules_incremental+' J'):'')+(d.idle_w!=null?(' · idle '+d.idle_w+' W'):'')+(d.warning?'<br><span class="warn">'+d.warning+'</span>':'<br><span class="ok">RAPL counter — настоящий замер, не модель.</span>');
+    out.appendChild(div);
+  }catch(e){ out.textContent='measurement failed: '+e.message; }
+  btn.disabled=false;
+}
+
+updEnergy();
+loadStatus();
+loadTier3();
+</script>
+</body>
+</html>

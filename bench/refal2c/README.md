@@ -178,3 +178,36 @@ R=P^(n-1)+`((N))`. Замер — median/best µs из `--bench`.
 (MCP, stdio, без зависимостей). Конвейер: generate → build → verify (СУДЬЯ:
 байт-сверка с золотыми эталонами) → bench (warm µs + кВт·ч/млн). Подключение,
 правила безопасности и метрики приёмки — в `AGENTS.md` в корне репозитория.
+
+## Веб-консоль и энергия (U1/U2)
+
+```bash
+python3 bench/refal2c/console_server.py                    # http://127.0.0.1:8765/
+python3 bench/refal2c/console_server.py --host 0.0.0.0 --port 8765   # контейнер/превью
+```
+
+`console_server.py` (только stdlib) отдаёт `console.html` и JSON API поверх
+`agent_tool`/`tier3`: status, generate, verify, bench (с кросс-чеком slope),
+oracle, run, журнал tier3 и замер энергии. Валидация — как в MCP-слое
+(пустые `sizes` → guard, неверные типы → `-32602`). База `gen_r2` при
+отсутствии `gen_r2.c` регенерируется сама (E3-путь). Аутентификации нет —
+держите на localhost.
+
+```bash
+python3 bench/refal2c/energy_bench.py --binary gen_r2 \
+    --input examples/TMg1024.xml --reps 5
+```
+
+`energy_bench.py`: на bare metal — RAPL-замер (пакет + DRAM, idle-вычет,
+`mode=rapl`); в VM, где powercap не пробрасывается, — честная модель
+`wall×25 Вт` с `mode=model` и предупреждением (не замер).
+
+Точный прогон одной командой (bare metal; на VM скрипт откажется, exit 2):
+
+```bash
+sh bench/refal2c/run_energy_baremetal.sh   # REPS/SIZES/OUT переопределяемы
+```
+
+→ `out/energy/energy_rapl.json`: gen_r2 по размерам + energy ratio
+gen_r1/gen_r2 на n=64 (в sandbox-VM проверено: громкий отказ без цифр —
+KVM, powercap отсутствует, MSR без sudo закрыт, perf нет).
