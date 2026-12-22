@@ -4,6 +4,10 @@ bench/resid_c/residual
 bench/resid_c/direct
 bench/refal2c/gen_r1
 bench/refal2c/gen_r2
+# E3: генерируемый C-вывод refal2c (не хранится в репозитории;
+# регенерация: команды в bench/refal2c/README.md, байт-в-байт)
+bench/refal2c/gen_r1.c
+bench/refal2c/gen_r2.c
 bench/probe/probe.rsl
 bench/probe/*.lis
 bench/refal2c/tier3/work/

@@ -16,6 +16,16 @@ gcc -O2 -o gen_r2 gen_r2.c -lpthread      # -O3 -march=native ещё ~+15%
 ./gen_r2 examples/TMg256.xml --bench 100  # warm-медиана, stderr
 ```
 
+`gen_r1.c`/`gen_r2.c` — генерируемый вывод (E3: в .gitignore, не в git);
+пересоздаются байт-в-байт (проверено `cmp`):
+
+```bash
+python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ.ref \
+    --style doc > bench/refal2c/gen_r1.c
+python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
+    --entry Gmst1 --style content > bench/refal2c/gen_r2.c
+```
+
 Опции генератора:
 * `--entry NAME` — точка входа (по умолчанию — функция с `$ENTRY`, либо первая);
 * `--style doc|content` — `content`: entry получает контент корня (драйвер
