@@ -105,3 +105,13 @@ Two-layer licensing (full Apache text in `LICENSE`, area boundaries in
 
 Commercial support, pilots and exclusive agreements are arranged separately:
 via GitHub Issues of this repository.
+
+## Consulting & contact
+
+Verified-specialization services — interpreter speedups with golden-oracle proof,
+equivalence migrations for legacy rules/XML estates, and acceptance harnesses for
+AI-generated code — are available on a fixed-fee basis (2-week audit first).
+Open an issue here or reach out at <https://github.com/pkarliukou>:
+the first step is a free 20-minute triage call, no pitch deck.
+Independent verification sources live in the companion repository:
+<https://github.com/pkarliukou/golden-tests>.
