@@ -15,7 +15,13 @@ tier3.py — «третий тир»: LLM-кандидат прямого код
   1) verify: 100% размеров (16,32,64,256,1024,2048) проходят байт-сверку
      (критерий stripped — истина формата эталонов; strict-результат в аудите);
   2) геометрическое среднее ускорения warm µs к свежесобранному gen_r2.c
-     на n=64,256,1024,2048 — не ниже ×10.
+     на n=64,256,1024,2048 — не ниже ×10;
+  3) randomized holdout: seeded случайные размеры ВНЕ набора verify
+     (seed выводится из SHA кандидата и номера итерации, пишется в журнал;
+     кандидату заранее не раскрывается) — дифференциальная сверка с gen_r2
+     на сгенерированных лентах gen_tape.py, тот же stripped-критерий;
+     совпасть обязаны все размеры. Ломает переобучение на фиксированные
+     эталоны: кандидат не знает, какие размеры выпадут.
 
 Каждая итерация журналируется в tier3/log.jsonl (провенанс: SHA кода,
 модель-генератор, вердикты, замеры). Сборка и замеры — через agent_tool.
@@ -26,6 +32,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +49,9 @@ VERIFY_SIZES = [16, 32, 64, 256, 1024, 2048]
 BENCH_SIZES = [16, 32, 64, 256, 1024, 2048]
 SPEEDUP_SIZES = [64, 256, 1024, 2048]
 BASE_SRC = os.path.join(HERE, "gen_r2.c")  # детерминированная база сравнения
+GEN_TAPE = os.path.join(at.REPO, "gen_tape.py")
+RANDOM_COUNT = 4                      # holdout-размеров на кандидата
+RANDOM_POOL = (8, 600)                # диапазон; VERIFY_SIZES исключён
 
 
 def _sha_file(path):
@@ -63,13 +73,45 @@ def _geo(speedups):
     return math.exp(sum(math.log(v) for v in vals) / len(vals))
 
 
+def _random_sizes(src_sha256, iteration):
+    """Seeded holdout-размеры: детерминированы от (SHA кандидата, итерации),
+    воспроизводимы из журнала, но непредсказуемы для автора кандидата."""
+    seed = int(hashlib.sha256(f"{src_sha256}:{iteration}".encode()).hexdigest()[:16], 16)
+    rng = random.Random(seed)
+    pool = [n for n in range(RANDOM_POOL[0], RANDOM_POOL[1] + 1) if n not in VERIFY_SIZES]
+    return {"seed": seed, "sizes": sorted(rng.sample(pool, RANDOM_COUNT))}
+
+
+def _differential(cand_bin, base_bin, sizes, timeout=300):
+    """Прогон кандидата и базы gen_r2 на сгенерированных лентах; сверка —
+    тот же stripped-критерий, что у СУДЬИ в agent_tool.verify."""
+    os.makedirs(WORK, exist_ok=True)
+    results, allok = [], True
+    for n in sizes:
+        inp = os.path.join(WORK, f"rand_{n}.xml")
+        at._run([sys.executable, GEN_TAPE, str(n), inp], timeout=120)
+        if not os.path.exists(inp):
+            results.append({"n": n, "pass": False, "error": "gen_tape не создал вход"})
+            allok = False
+            continue
+        cc, co, _ce = at._run([cand_bin, inp], timeout=timeout)
+        bc, bo, _be = at._run([base_bin, inp], timeout=timeout)
+        ok = cc == 0 and bc == 0 and co.strip() == bo.strip()
+        allok = allok and ok
+        results.append({"n": n, "pass": ok, "cand_exit": cc, "base_exit": bc,
+                        "strict_ok": co == bo, "cand_bytes": len(co), "base_bytes": len(bo),
+                        "first_diff": at._first_diff(co, bo)})
+    return {"ok": allok, "results": results}
+
+
 def init():
     for d in (TIER3, WORK, os.path.join(TIER3, "candidates")):
         os.makedirs(d, exist_ok=True)
     return {"ok": True, "command": "init", "tier3": TIER3, "context": CONTEXT,
             "log": LOG, "max_iterations": MAX_ITERS,
             "acceptance": {"verify": "6/6 размеров (stripped)",
-                           "speedup": f"геом. среднее >= x{ACCEPT_SPEEDUP:g} к gen_r2"}}
+                           "speedup": f"геом. среднее >= x{ACCEPT_SPEEDUP:g} к gen_r2",
+                           "randomized_holdout": f"{RANDOM_COUNT} seeded размера вне VERIFY_SIZES, дифференциал vs gen_r2 (stripped)"}}
 
 
 def submit(src, note="", model="LLM (указать в --note)", reps=5):
@@ -100,8 +142,21 @@ def submit(src, note="", model="LLM (указать в --note)", reps=5):
         "detail": v["results"],
     }
 
-    # 3. замеры кандидата и базы (одна среда, честное сравнение)
+    # 2b. randomized holdout: дифференциал vs базы на seeded размерах вне VERIFY_SIZES
     bb = at.build(BASE_SRC, os.path.join(WORK, "base_r2"))
+    if not bb["ok"]:
+        entry.update(verdict="REJECTED", reasons=["сборка базы не удалась"], build_stderr=bb.get("stderr", "")[-2000:])
+        return _finish(entry)
+    rs = _random_sizes(entry["src_sha256"], it)
+    rd = _differential(os.path.join(WORK, "cand"), os.path.join(WORK, "base_r2"), rs["sizes"])
+    entry["random_check"] = {
+        "ok": rd["ok"], "seed": rs["seed"], "sizes": rs["sizes"],
+        "passes": [r["n"] for r in rd["results"] if r.get("pass")],
+        "fails": [r["n"] for r in rd["results"] if not r.get("pass")],
+        "detail": rd["results"],
+    }
+
+    # 3. замеры кандидата и базы (одна среда, честное сравнение)
     bc = at.bench(os.path.join(WORK, "cand"), BENCH_SIZES, reps, at.DEFAULT_POWER_W)
     bl = at.bench(os.path.join(WORK, "base_r2"), BENCH_SIZES, reps, at.DEFAULT_POWER_W)
     entry["bench_candidate"] = bc["results"]
@@ -118,6 +173,9 @@ def submit(src, note="", model="LLM (указать в --note)", reps=5):
     reasons = []
     if not v["ok"]:
         reasons.append(f"verify: {len(entry['verify']['passes'])}/{len(VERIFY_SIZES)} размеров")
+    rc = entry.get("random_check") or {}
+    if not rc.get("ok"):
+        reasons.append(f"random holdout: {len(rc.get('passes', []))}/{len(rc.get('sizes', []))} размеров")
     if entry["geo_speedup"] is None:
         reasons.append("ускорение не измерено")
     elif entry["geo_speedup"] < ACCEPT_SPEEDUP:
@@ -142,6 +200,8 @@ def status():
             "iteration": e["iteration"], "verdict": e["verdict"],
             "verify": f"{len(e.get('verify', {}).get('passes', []))}/{len(VERIFY_SIZES)}",
             "geo_speedup": e.get("geo_speedup"),
+            "random": (f"{len(e['random_check'].get('passes', []))}/{len(e['random_check'].get('sizes', []))}"
+                       if e.get("random_check") else None),
             "speedups": e.get("speedups"),
             "note": e.get("note", "")[:60],
             "reasons": e.get("reasons"),
