@@ -159,6 +159,8 @@ class Gen:
     def __init__(self):
         self.pats, self.builds = [], []
         self.elem = False
+        self.fuse = False
+        self.fu_ctr = 0
         self.constants = []          # индексы поддеревьев в builds, построенных один раз
 
     @staticmethod
@@ -900,7 +902,407 @@ def cppify(code):
     code = code.replace("= malloc(", "= (char *)malloc(")
     return code
 
-def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False):
+# ---------- B4: superinstruction (слияние слогов, только xml/sewn) ----------
+# Идея: хвост A -> B. Виртуальный терм билда A (шаблон: конкретные поддеревья +
+# runtime-сегменты EVAR_A (bs,be) + узлы SVAR_A bs[i]) унифицируется с паттерном
+# B на этапе компиляции. Runtime-проверки на существующих узлах; при успехе
+# строится составной терм (build_B с подстановкой привязок B) и хвост B.
+# При провале любой проверки — обычный билд A и хвост A (полный fallback).
+_FUSE_EXTRA = 3          # макс. дополнительные итерации в цепочке (A + до 3)
+
+
+class _AbortFuse(Exception):
+    pass
+
+
+class _FuseStage:
+    """Аккумулятор runtime-проверок одного этапа унификации."""
+
+    def __init__(self, g):
+        self.g = g
+        self.decls = []            # [(typ, name)] — объявления в начале блока
+        self.code = []             # строки проверок
+
+    def newtemp(self, typ="T *", prefix="fu"):
+        self.g.fu_ctr += 1
+        nm = "%s%d" % (prefix, self.g.fu_ctr)
+        self.decls.append((typ, nm))
+        return nm
+
+    def snap(self, expr):
+        """Стабильное выражение-узел как есть; составное — через temp."""
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", expr) or \
+                re.fullmatch(r"(bs|be)\[\d+\]", expr):
+            return expr
+        nv = self.newtemp()
+        self.code.append("          %s = %s;" % (nv, expr))
+        return nv
+
+
+def _f_pieces_from_builds(g, bstart, env=None):
+    """builds-IR -> шаблонные кусочки. env=None: листья = bs/be этапа 0;
+    env: подстановка привязок B (SVAR/EVAR), CALL и чужие листья — отказ."""
+    out, i = [], bstart
+    while g.builds[i][0] != "END":
+        typ, name, bind, sub = g.builds[i]
+        if typ == "ATOM":
+            out.append(("atom", name, i))
+        elif typ == "CONST":
+            out.append(("const", bind))
+        elif typ == "SVAR":
+            if env is None:
+                out.append(("nodeitem", "bs[%d]" % bind))
+            else:
+                v = env.get(bind)
+                if v is None:
+                    raise _AbortFuse
+                if v[0] == "item":
+                    out.append(v[1])
+                elif v[0] == "node":
+                    out.append(("nodeitem", v[1]))
+                else:
+                    raise _AbortFuse
+        elif typ == "EVAR":
+            if env is None:
+                out.append(("seg", "bs[%d]" % bind, "be[%d]" % bind, False))
+            else:
+                v = env.get(bind)
+                if v is None or v[0] != "pieces":
+                    raise _AbortFuse
+                out.extend(v[1])
+        elif typ == "SEQ":
+            out.append(("seq", _f_pieces_from_builds(g, sub, env)))
+        elif typ == "ELEM":
+            out.append(("elem", name, i,
+                        _f_pieces_from_builds(g, bind, env),
+                        _f_pieces_from_builds(g, sub, env)))
+        else:
+            raise _AbortFuse
+        i += 1
+    return out
+
+
+def _f_est(pieces):
+    """Нижняя оценка числа mk() шаблона (сегмент-линк = 0)."""
+    s = 0
+    for p in pieces:
+        t = p[0]
+        if t in ("atom", "const", "nodeitem"):
+            s += 1
+        elif t == "seq":
+            s += 1 + _f_est(p[1])
+        elif t == "elem":
+            s += 1 + _f_est(p[3]) + _f_est(p[4])
+    return s
+
+
+def _f_check_atom_node(stage, fail, nodev, pat_i):
+    stage.code.append(
+        "          if (!%s || %s->kind != 's' || %s->name != PATS[%d].name) goto %s;"
+        % (nodev, nodev, nodev, pat_i, fail))
+
+
+def _f_unify_item_vs_node(g, pat_i, nodev, env, stage, fail):
+    """Паттерн-элемент против существующего узла nodev (runtime-проверки)."""
+    typ, name, bind, sub = g.pats[pat_i]
+    if typ == "ATOM":
+        _f_check_atom_node(stage, fail, nodev, pat_i)
+    elif typ == "SVAR":
+        if bind in env:
+            raise _AbortFuse
+        stage.code.append("          if (%s->kind != 's') goto %s;" % (nodev, fail))
+        env[bind] = ("node", nodev)
+    elif typ == "SEQ":
+        stage.code.append("          if (%s->kind != 'b') goto %s;" % (nodev, fail))
+        nv = stage.newtemp()
+        stage.code.append("          %s = %s->sub;" % (nv, nodev))
+        _f_unify_seq(g, sub, [("seg", nv, "0", True)], env, stage, fail)
+    elif typ == "ELEM":
+        tg = stage.newtemp("const char *", "ftg")
+        wa = stage.newtemp()
+        wk = stage.newtemp()
+        mk = stage.newtemp(prefix="fmk")
+        stage.code.append(
+            "          if (%s->kind == 'e') { %s = %s->name; %s = %s->sub; %s = %s->fwd; }"
+            % (nodev, tg, nodev, wa, nodev, wk, nodev))
+        stage.code.append(
+            "          else { %s = %s->sub; if (%s->kind != 'b' || !%s || %s->kind != 'b' "
+            "|| !%s->sub || %s->sub->kind != 's') goto %s; %s = %s->sub->name; "
+            "%s = %s->sub->sib; %s = %s->sub->sib; }"
+            % (mk, nodev, nodev, mk, mk, mk, mk, fail, tg, mk, wa, mk, wk, nodev))
+        stage.code.append("          if (%s != PATS[%d].name) goto %s;" % (tg, pat_i, fail))
+        _f_unify_seq(g, bind, [("seg", wa, "0", True)], env, stage, fail)
+        _f_unify_seq(g, sub, [("seg", wk, "0", True)], env, stage, fail)
+    else:
+        raise _AbortFuse
+
+
+def _f_unify_item_vs_item(g, pat_i, item, env, stage, fail):
+    """Паттерн-элемент против конкретного шаблонного элемента."""
+    typ, name, bind, sub = g.pats[pat_i]
+    it = item[0]
+    if typ == "SVAR":
+        if bind in env:
+            raise _AbortFuse
+        if it == "atom":
+            env[bind] = ("item", item)
+        elif it == "const":
+            ct = g.builds[g.constants[item[1]]]
+            if ct[0] != "ATOM":
+                raise _AbortFuse
+            env[bind] = ("item", item)
+        elif it == "nodeitem":
+            nv = stage.snap(item[1])
+            stage.code.append("          if (%s->kind != 's') goto %s;" % (nv, fail))
+            env[bind] = ("node", nv)
+        else:
+            raise _AbortFuse
+        return
+    if typ == "ATOM":
+        if it == "atom":
+            if item[1] != name:
+                raise _AbortFuse
+        elif it == "const":
+            ct = g.builds[g.constants[item[1]]]
+            if not (ct[0] == "ATOM" and ct[1] == name):
+                raise _AbortFuse
+        elif it == "nodeitem":
+            _f_check_atom_node(stage, fail, stage.snap(item[1]), pat_i)
+        else:
+            raise _AbortFuse
+        return
+    if typ == "SEQ":
+        if it == "seq":
+            _f_unify_seq(g, sub, item[1], env, stage, fail)
+        elif it == "nodeitem":
+            nv = stage.snap(item[1])
+            stage.code.append("          if (%s->kind != 'b') goto %s;" % (nv, fail))
+            nv2 = stage.newtemp()
+            stage.code.append("          %s = %s->sub;" % (nv2, nv))
+            _f_unify_seq(g, sub, [("seg", nv2, "0", True)], env, stage, fail)
+        else:
+            raise _AbortFuse
+        return
+    if typ == "ELEM":
+        if it == "elem":
+            if item[1] != name:
+                raise _AbortFuse
+            _f_unify_seq(g, bind, item[3], env, stage, fail)
+            _f_unify_seq(g, sub, item[4], env, stage, fail)
+        elif it == "nodeitem":
+            _f_unify_item_vs_node(g, pat_i, stage.snap(item[1]), env, stage, fail)
+        else:
+            raise _AbortFuse
+        return
+    raise _AbortFuse
+
+
+def _f_unify_seq(g, pat_i, pieces, env, stage, fail):
+    """Унификация последовательности паттерна с шаблонными кусочками."""
+    pieces = list(pieces)
+    while g.pats[pat_i][0] != "END":
+        typ, name, bind, sub = g.pats[pat_i]
+        cur, pat_i = pat_i, pat_i + 1
+        if typ == "EVAR":
+            if bind in env:
+                raise _AbortFuse
+            env[bind] = ("pieces", list(pieces))
+            pieces = []
+            continue
+        if not pieces:
+            raise _AbortFuse
+        head = pieces[0]
+        if head[0] == "seg":
+            _, start, end, iszero = head
+            nodev = stage.snap(start)
+            if iszero:
+                stage.code.append("          if (!%s) goto %s;" % (nodev, fail))
+            else:
+                stage.code.append("          if (%s == %s) goto %s;" % (nodev, end, fail))
+            _f_unify_item_vs_node(g, cur, nodev, env, stage, fail)
+            nv = stage.newtemp()
+            stage.code.append("          %s = %s->sib;" % (nv, nodev))
+            pieces[0] = ("seg", nv, end, iszero)
+        else:
+            _f_unify_item_vs_item(g, cur, head, env, stage, fail)
+            pieces.pop(0)
+    for p in pieces:
+        if p[0] != "seg":
+            raise _AbortFuse
+        _, start, end, iszero = p
+        sv = stage.snap(start)
+        if iszero:
+            stage.code.append("          if (%s) goto %s;" % (sv, fail))
+        else:
+            stage.code.append("          if (%s != %s) goto %s;" % (sv, end, fail))
+
+
+def _f_emit_build_pieces(g, pieces, h, p, depth):
+    """Сборка шаблонных кусочков в цепочку (h, p) — аналог emit_build_st."""
+    out = []
+    app = "          if (%s) %s->sib = t; else %s = t; %s = t;" % (p, p, h, p)
+    for idx, piece in enumerate(pieces):
+        is_last = idx == len(pieces) - 1
+        t0 = piece[0]
+        if t0 == "seg":
+            _, start, end, _iszero = piece
+            out.append("        { T *seg = %s, *end = %s;" % (start, end))
+            if is_last:
+                out.append("          if (end == 0) { if (seg) { if (%s) %s->sib = seg; else %s = seg; } }"
+                           % (p, p, h))
+                out.append("          else { T *last = 0;")
+                out.append("            for (T *x = seg; x != end; x = x->sib) { T *c = shell_copy(x);")
+                out.append("              if (last) last->sib = c; else if (%s) %s->sib = c; else %s = c; last = c; }"
+                           % (p, p, h))
+                out.append("            if (last) %s = last; }" % p)
+            else:
+                out.append("          { T *last = 0;")
+                out.append("            for (T *x = seg; x != end; x = x->sib) { T *c = shell_copy(x);")
+                out.append("              if (last) last->sib = c; else if (%s) %s->sib = c; else %s = c; last = c; }"
+                           % (p, p, h))
+                out.append("            if (last) %s = last; }" % p)
+            out.append("        }")
+        elif t0 == "atom":
+            out.append("        { T *t = mk('s', BUILDS[%d].name, 0);" % piece[2])
+            out.append(app + " }")
+        elif t0 == "const":
+            out.append("        { T *x = CONSTS[%d], *t = shell_copy(x);" % piece[1])
+            out.append(app + " }")
+        elif t0 == "nodeitem":
+            out.append("        { T *t = shell_copy(%s);" % piece[1])
+            out.append(app + " }")
+        elif t0 == "seq":
+            hn, pn = "h%d" % (depth + 1), "p%d" % (depth + 1)
+            out.append("        { T *%s = 0, *%s = 0;" % (hn, pn))
+            out.append("          rpush(&%s, 1); rpush(&%s, 1);" % (hn, pn))
+            out.extend("  " + ln for ln in _f_emit_build_pieces(g, piece[1], hn, pn, depth + 1))
+            out.append("          rpop(2);")
+            out.append("          T *t = mk('b', 0, %s);" % hn)
+            out.append(app + " }")
+        elif t0 == "elem":
+            ha, pa = "ha%d" % (depth + 1), "pa%d" % (depth + 1)
+            hk, pk = "hk%d" % (depth + 1), "pk%d" % (depth + 1)
+            out.append("        { T *%s = 0, *%s = 0, *%s = 0, *%s = 0;" % (ha, pa, hk, pk))
+            out.append("          rpush(&%s, 1); rpush(&%s, 1); rpush(&%s, 1); rpush(&%s, 1);"
+                       % (ha, pa, hk, pk))
+            out.extend("  " + ln for ln in _f_emit_build_pieces(g, piece[3], ha, pa, depth + 1))
+            out.extend("  " + ln for ln in _f_emit_build_pieces(g, piece[4], hk, pk, depth + 1))
+            out.append("          rpop(4);")
+            out.append("          T *t = mk('e', BUILDS[%d].name, %s); t->fwd = %s;" % (piece[2], ha, hk))
+            out.append(app + " }")
+        else:
+            raise AssertionError(t0)
+    return out
+
+
+def _f_emit_build_tail(g, tmpl, tail, cur_fn):
+    """Блок: собрать tmpl в h и исполнить хвост (как в stitch_clause)."""
+    kind, target = tail
+    L = ["        { T *h = 0, *p = 0;",
+         "          rpush(&h, 1); rpush(&p, 1);"]
+    L.extend(_f_emit_build_pieces(g, tmpl, "h", "p", 0))
+    L.append("          rpop(2);")
+    L.append("          rpop(3);")
+    if kind == "build":
+        L.append("          return h;")
+    elif target == cur_fn:
+        L.append("          if (arena_i > (arena_n >> 1)) h = gc(h);")
+        L.append("          a = h; continue;")
+    else:
+        L.append("          if (arena_i > (arena_n >> 1)) h = gc(h);")
+        L.append("          f = FN_%s; a = h; goto next_fn;"
+                 % re.sub(r"[^A-Za-z0-9_]", "_", target))
+    L.append("        }")
+    return L
+
+
+def _f_emit_attempt(g, stages, lbl, cur_fn):
+    """Вложенные stage-блоки: проверки i -> goto Lfu<lbl>_<i> на провале;
+    глубочайший успех — build/tail последнего этапа; провал уровня i —
+    build/tail этапа i-1 (уровня 0 здесь нет: его эмитит stitch_clause)."""
+    L = []
+    aid = stages[0].get("aid", lbl)
+    k = len(stages) - 1
+    for i in range(1, k + 1):
+        L.append("    {")
+        for typ, nm in stages[i]["decls"]:
+            L.append("      %s%s;" % (typ, nm))
+        L.extend(stages[i]["code"])
+    L.extend(_f_emit_build_tail(g, stages[k]["tmpl"], stages[k]["tail"], cur_fn))
+    for i in range(k, 0, -1):
+        L.append("    Lfu%d_%d: ;" % (aid, i))
+        L.append("    }")
+        if i - 1 >= 1:
+            L.extend(_f_emit_build_tail(g, stages[i - 1]["tmpl"], stages[i - 1]["tail"], cur_fn))
+    return L
+
+
+def _f_cl_parts(cl):
+    if cl[0] == "tail":
+        return cl[1], cl[2], cl[3]           # pstart, target, bstart
+    if cl[0] == "build":
+        return cl[1], None, cl[2]
+    return None
+
+
+def _f_fuse_attempts(g, cl, fname_ix, lbl, by_name):
+    """Кандидаты B из целевой функции A: унификация паттерна B с билдом A.
+    Возвращает список stage-списков (этап 0 = сам A). Глубже первого
+    этапа тянем только самоцепочку B=B (самовызов того же слога)."""
+    out = []
+    if not getattr(g, "fuse", False) or cl[0] != "tail":
+        return out
+    target = cl[2]
+    if target not in fname_ix:
+        return out
+    try:
+        tmpl0 = _f_pieces_from_builds(g, cl[3])
+    except _AbortFuse:
+        return out
+    est0 = _f_est(tmpl0)
+    for bix, bcl in enumerate(by_name.get(target, [])):
+        if bcl is not cl:
+            continue        # B4 v1: только самоцикл A->A (петля); кросс-пары позже
+        bp = _f_cl_parts(bcl)
+        if bp is None or not stitchable_pats(g, bp[0]):
+            continue
+        try:
+            est_b = _f_est(_f_pieces_from_builds(g, bp[2]))
+        except _AbortFuse:
+            continue
+        g.fu_ctr += 1
+        aid = g.fu_ctr
+        stages = [{"tmpl": tmpl0, "tail": ("tail", target), "aid": aid}]
+        tmpl_cur, est_cur = tmpl0, est0
+        bfn, bcl_cur = target, bcl
+        for stage_i in range(1, _FUSE_EXTRA + 1):
+            bp = _f_cl_parts(bcl_cur)
+            if bp is None:
+                break
+            stage = _FuseStage(g)
+            env = {}
+            try:
+                _f_unify_seq(g, bp[0], tmpl_cur, env, stage,
+                             "Lfu%d_%d" % (aid, stage_i))
+                composed = _f_pieces_from_builds(g, bp[2], env=env)
+            except _AbortFuse:
+                break
+            if _f_est(composed) >= est_cur + est_b:
+                break
+            tail = ("build", None) if bcl_cur[0] == "build" else ("tail", bp[1])
+            stages.append({"tmpl": composed, "tail": tail,
+                           "decls": stage.decls, "code": stage.code})
+            tmpl_cur, est_cur = composed, _f_est(composed)
+            # глубже — только если этот слог самовызывается (цепочка B=B)
+            if bcl_cur[0] != "tail" or bp[1] != bfn:
+                break
+        if len(stages) > 1:
+            out.append(stages)
+    return out
+
+
+
+def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False, fuse_ctx=None):
     """Полный «сшитый» блок слога (матч+сборка прямым кодом) или None."""
     if cl[0] == "tail":
         pstart, target, bstart = cl[1], cl[2], cl[3]
@@ -916,6 +1318,9 @@ def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False):
     L.append("      rpush(&a, 1); rpush(bs, %d); rpush(be, %d);" % (nbinds, nbinds))
     L.append("      { T *v0 = a;")
     L.extend(emit_match_st(g, pstart, fail, 0, anyobj))
+    if fuse_ctx is not None and not anyobj and getattr(g, "fuse", False):
+        for _stages in _f_fuse_attempts(g, cl, fname_ix, lbl, fuse_ctx):
+            L.extend(_f_emit_attempt(g, _stages, lbl, fname))
     L.append("        { T *h = 0, *p = 0;")
     L.append("          rpush(&h, 1); rpush(&p, 1);")
     L.extend(emit_build_st(g, bstart, "h", "p", 0, set(fname_ix), anyobj))
@@ -943,6 +1348,7 @@ def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False):
 def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", target="c"):
     g = Gen()
     g.elem = (input_mode == "xml")
+    g.fuse = g.elem and not __import__("os").environ.get("REFAL2C_NOFUSE")
     fn_bodies = []      # (cname, [(clause_ix_patstart, body_kind, body_data, nbinds)])
     all_names = set()
 
@@ -991,6 +1397,7 @@ def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", targe
     # C-стека не растут); непосредственные вызовы идут через call_fn как раньше
     # (их глубина ограничена глубиной вложенности конструкций rhs).
     fname_ix = {name: i for i, (name, _, _) in enumerate(fn_bodies)}
+    by_name = {name: compiled for name, _, compiled in fn_bodies}
     # Внешние $EXTRN-встроенные Lox: их хвостовые вызовы компилируются
     # как обычный call_fn (нет FN_-перечисления).
     known_extrns = set(("Ferr", "Ftick", "Fclock", "Fput", "Fcat", "Fnl",
@@ -1010,7 +1417,8 @@ def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", targe
             nbinds = max(cl[-1], 1)
             if not generic and cl[0] in ("tail", "build"):
                 st = stitch_clause(g, cl, name, nbinds, fname_ix, lbl_n[0],
-                                   input_mode in ("term", "none"))
+                                   input_mode in ("term", "none"),
+                                   fuse_ctx=by_name)
                 if st is not None:
                     lbl_n[0] += 1
                     lines.append(st)
