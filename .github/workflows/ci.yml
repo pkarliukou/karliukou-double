@@ -46,6 +46,10 @@ jobs:
           python3 bench/golden.py check --binary "$RUNNER_TEMP/gen_r2" \
             --manifest golden/manifest.jsonl
 
+      - name: Бюджет nodes на дымовом входе (ожидается ≤250000)
+        # gen_r2 собран шагом Golden тем же генератором; nodes детерминирован
+        run: python3 bench/nodes_smoke.py --binary "$RUNNER_TEMP/gen_r2"
+
       - name: Байт-матрица семейств 2001 (ожидается «ВСЁ СОШЛОСЬ»)
         # fam/matrix.py не ставит ненулевой exit-код при провале —
         # страховка grep'ом по итоговой строке.
