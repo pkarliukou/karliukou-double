@@ -2754,6 +2754,964 @@ def emit_go(src_name, funcs, entry, style, input_mode="xml"):
     return code
 
 
+GO_SEWN_RUNTIME = r'''// refal2Go S2a (sewn): runtime mirror of C run_fn emission (no fusion).
+// Embedded in refal2c.py as GO_SEWN_RUNTIME; clause code by emit_go_sewn.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"os"
+	"time"
+)
+
+type Node struct {
+	sib, sub, fwd *Node
+	name          string
+	kind          byte
+}
+
+var nMk uint64
+
+// Arena: preallocated node array bumped by index (mirrors the C arena and
+// its per-rep reset). Pointers into the slice stay stable because the slice
+// never grows after allocation; overflow falls back to heap nodes.
+var arena []Node
+var arenaI int
+
+func mk(kind byte, name string, sub *Node) *Node {
+	nMk++
+	if arenaI < len(arena) {
+		t := &arena[arenaI]
+		arenaI++
+		t.sib, t.sub, t.fwd = nil, sub, nil
+		t.name = name
+		t.kind = kind
+		return t
+	}
+	return &Node{kind: kind, name: name, sub: sub}
+}
+
+func shellCopy(x *Node) *Node {
+	t := mk(x.kind, x.name, x.sub)
+	if x.kind == 'e' {
+		t.fwd = x.fwd
+	}
+	return t
+}
+
+func plainOf(t *Node) *Node {
+	if t.kind != 'e' {
+		return t
+	}
+	tag := mk('s', t.name, nil)
+	tag.sib = t.sub
+	inner := mk('b', "", tag)
+	inner.sib = t.fwd
+	m := mk('b', "", inner)
+	m.sib = t.sib
+	return m
+}
+
+var unbound = &Node{kind: '!'}
+
+const (
+	P_END = iota
+	P_ATOM
+	P_SVAR
+	P_EVAR
+	P_SEQ
+	P_ELEM
+)
+
+const (
+	B_END = iota
+	B_ATOM
+	B_SVAR
+	B_EVAR
+	B_SEQ
+	B_CALL
+	B_CONST
+	B_ELEM
+)
+
+type PNode struct {
+	typ  int
+	name string
+	bind int
+	sub  int
+}
+
+type BNode struct {
+	typ  int
+	name string
+	bind int
+	sub  int
+}
+
+var pats = []PNode{
+%%PATS%%
+}
+
+var builds = []BNode{
+%%BUILDS%%
+}
+
+var constSub = []int{%%CONSTSUB%%}
+var consts []*Node
+
+func elemDecode(t *Node) (string, *Node, *Node, bool) {
+	if t == nil {
+		return "", nil, nil, false
+	}
+	if t.kind == 'e' {
+		return t.name, t.sub, t.fwd, true
+	}
+	if t.kind != 'b' {
+		return "", nil, nil, false
+	}
+	m := t.sub
+	if m == nil || m.kind != 'b' || m.sub == nil || m.sub.kind != 's' {
+		return "", nil, nil, false
+	}
+	return m.sub.name, m.sub.sib, t.sub.sib, true
+}
+
+func teq(a, b *Node) bool {
+	for a != nil && b != nil {
+		if a.kind != b.kind {
+			ta, aa, ka, oka := elemDecode(a)
+			tb, ab, kb, okb := elemDecode(b)
+			if !oka || !okb {
+				return false
+			}
+			if ta != tb || !teq(aa, ab) || !teq(ka, kb) {
+				return false
+			}
+		} else if a.kind == 'e' {
+			if a.name != b.name || !teq(a.sub, b.sub) || !teq(a.fwd, b.fwd) {
+				return false
+			}
+		} else {
+			if a.name != b.name {
+				return false
+			}
+			if a.kind == 'b' && !teq(a.sub, b.sub) {
+				return false
+			}
+		}
+		a = a.sib
+		b = b.sib
+	}
+	return a == b
+}
+
+func mlist(i int, v *Node, bs, be []*Node) bool {
+	for {
+		p := pats[i]
+		if p.typ == P_END {
+			return v == nil
+		}
+		if p.typ == P_EVAR {
+			if pats[i+1].typ == P_END {
+				if be[p.bind] == unbound {
+					bs[p.bind] = v
+					be[p.bind] = nil
+				} else if !teq(bs[p.bind], be[p.bind]) {
+					return false
+				}
+				return true
+			}
+			end := v
+			for {
+				if be[p.bind] == unbound {
+					bs[p.bind] = v
+					be[p.bind] = end
+					if mlist(i+1, end, bs, be) {
+						return true
+					}
+					be[p.bind] = unbound
+				} else if teq(bs[p.bind], be[p.bind]) && mlist(i+1, end, bs, be) {
+					return true
+				}
+				if end == nil {
+					break
+				}
+				end = end.sib
+			}
+			return false
+		}
+		if v == nil {
+			return false
+		}
+		switch p.typ {
+		case P_ATOM:
+			if v.kind != 's' || v.name != p.name {
+				return false
+			}
+		case P_SVAR:
+			if v.kind != 's' {
+				return false
+			}
+			if be[p.bind] == unbound {
+				bs[p.bind] = v
+				be[p.bind] = v.sib
+			} else if bs[p.bind].name != v.name {
+				return false
+			}
+		case P_ELEM:
+			tg, at, kd, ok := elemDecode(v)
+			if !ok || tg != p.name {
+				return false
+			}
+			if !mlist(p.bind, at, bs, be) || !mlist(p.sub, kd, bs, be) {
+				return false
+			}
+		default: // P_SEQ
+			nx := v.sib
+			if v.kind == 'e' {
+				v = plainOf(v)
+			}
+			if v.kind != 'b' || !mlist(p.sub, v.sub, bs, be) {
+				return false
+			}
+			v = nx
+			i++
+			continue
+		}
+		v = v.sib
+		i++
+	}
+}
+
+func buildConsts() {
+	consts = make([]*Node, len(constSub))
+	dbs := []*Node{nil}
+	dbe := []*Node{unbound}
+	for k := range constSub {
+		consts[k] = blist(constSub[k], dbs, dbe, nil)
+	}
+}
+
+func bnode(i int, bs, be []*Node) *Node {
+	b := builds[i]
+	switch b.typ {
+	case B_ATOM:
+		return mk('s', b.name, nil)
+	case B_SVAR:
+		return bs[b.bind]
+	case B_SEQ:
+		return mk('b', "", blist(b.sub, bs, be, nil))
+	case B_CALL:
+		return callFn(b.name, blist(b.sub, bs, be, nil))
+	case B_CONST:
+		return consts[b.bind]
+	case B_ELEM:
+		t := mk('e', b.name, blist(b.bind, bs, be, nil))
+		t.fwd = blist(b.sub, bs, be, nil)
+		return t
+	}
+	fmt.Fprintf(os.Stderr, "bnode %d\n", b.typ)
+	os.Exit(2)
+	return nil
+}
+
+func blist(i int, bs, be []*Node, tail *Node) *Node {
+	var head, prev *Node
+	for builds[i].typ != B_END {
+		b := builds[i]
+		if b.typ == B_EVAR || b.typ == B_CALL {
+			var seg, end *Node
+			if b.typ == B_EVAR {
+				seg = bs[b.bind]
+				end = be[b.bind]
+			} else {
+				seg = callFn(b.name, blist(b.sub, bs, be, nil))
+				end = nil
+			}
+			if seg != nil {
+				if end == nil && tail == nil && builds[i+1].typ == B_END {
+					// хвостовой срез/вызов последним элементом — шарим
+					if prev != nil {
+						prev.sib = seg
+					} else {
+						head = seg
+					}
+					return head
+				}
+				var last *Node
+				for x := seg; x != end; x = x.sib {
+					c := shellCopy(x)
+					if last != nil {
+						last.sib = c
+					} else if prev != nil {
+						prev.sib = c
+					} else {
+						head = c
+					}
+					last = c
+				}
+				if last != nil {
+					prev = last
+				}
+			}
+		} else {
+			var t *Node
+			if b.typ == B_CONST || b.typ == B_SVAR {
+				t = shellCopy(bnode(i, bs, be))
+			} else {
+				t = bnode(i, bs, be)
+			}
+			if prev != nil {
+				prev.sib = t
+			} else {
+				head = t
+			}
+			prev = t
+		}
+		i++
+	}
+	if prev != nil {
+		prev.sib = tail
+	} else {
+		head = tail
+	}
+	return head
+}
+
+// ---------- диспетчер (sewn, зеркало C run_fn) ----------
+
+var fnByName map[string]int
+
+func init() {
+	fnByName = map[string]int{%%FNAMES%%}
+}
+
+func callFn(fname string, args *Node) *Node {
+	ix, ok := fnByName[fname]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "нет функции %s\n", fname)
+		os.Exit(2)
+	}
+	return runFn(ix, args)
+}
+
+func runFn(f int, a *Node) *Node {
+	for {
+		switch f {
+%%SEWNCASES%%
+		default:
+			fmt.Fprintf(os.Stderr, "run_fn: bad id %d\n", f)
+			os.Exit(2)
+		}
+%%NEXTFN%%
+	}
+}
+
+
+// ---------- XML-парсер/сериализатор (кодировка стенда) ----------
+
+type xmlParser struct {
+	b   []byte
+	pos int
+}
+
+func (p *xmlParser) at(i int) byte {
+	if i >= 0 && i < len(p.b) {
+		return p.b[i]
+	}
+	return 0
+}
+
+func xmlErr(msg string) {
+	fmt.Fprint(os.Stderr, msg)
+	os.Exit(1)
+}
+
+func (p *xmlParser) skipJunk() {
+	for {
+		for {
+			c := p.at(p.pos)
+			if c == ' ' || c == '\n' || c == '\r' || c == '\t' {
+				p.pos++
+			} else {
+				break
+			}
+		}
+		s := p.b[p.pos:]
+		if len(s) >= 3 && s[0] == '<' && s[1] == '!' && s[2] == '-' {
+			i := bytes.Index(s[3:], []byte("-->"))
+			if i < 0 {
+				xmlErr("XML: незакрытый комментарий\n")
+			}
+			p.pos += 3 + i + 3
+		} else if len(s) >= 2 && s[0] == '<' && (s[1] == '?' || s[1] == '!') {
+			i := bytes.IndexByte(s, '>')
+			if i < 0 {
+				xmlErr("XML: служебная конструкция\n")
+			}
+			p.pos += i + 1
+		} else {
+			break
+		}
+	}
+}
+
+func (p *xmlParser) parseElem() *Node {
+	p.skipJunk()
+	if p.at(p.pos) != '<' {
+		xmlErr("XML: ожидался <\n")
+	}
+	p.pos++
+	nb := p.pos
+	for {
+		c := p.at(p.pos)
+		if c == 0 || c == ' ' || c == '>' || c == '/' || c == '\n' || c == '\r' || c == '\t' {
+			break
+		}
+		p.pos++
+	}
+	tag := string(p.b[nb:p.pos])
+
+	marker := mk('b', "", mk('s', tag, nil))
+	head := mk('b', "", marker)
+	tailp := &marker.sib
+	atp := &marker.sub.sib
+	tailAdd := func(t *Node) { *tailp = t; tailp = &t.sib }
+	attrAdd := func(t *Node) { *atp = t; atp = &t.sib }
+
+	for {
+		p.skipJunk()
+		c := p.at(p.pos)
+		if c == '>' || c == '/' {
+			break
+		}
+		ab := p.pos
+		for {
+			c = p.at(p.pos)
+			if c == 0 || c == '=' || c == ' ' || c == '>' {
+				break
+			}
+			p.pos++
+		}
+		aname := string(p.b[ab:p.pos])
+		p.skipJunk()
+		if p.at(p.pos) == '=' {
+			p.pos++
+			p.skipJunk()
+			if p.at(p.pos) == '"' {
+				p.pos++
+				vb := p.pos
+				for {
+					c = p.at(p.pos)
+					if c == 0 || c == '"' {
+						break
+					}
+					p.pos++
+				}
+				attr := mk('b', "", mk('s', aname, nil))
+				attr.sub.sib = mk('s', string(p.b[vb:p.pos]), nil)
+				attrAdd(attr)
+				p.pos++
+			}
+		}
+	}
+	if p.at(p.pos) == '/' {
+		p.pos += 2
+		return head
+	}
+	p.pos++
+	for {
+		p.skipJunk()
+		c := p.at(p.pos)
+		if c == '<' {
+			if p.at(p.pos+1) == '/' {
+				p.pos += 2
+				for {
+					c2 := p.at(p.pos)
+					if c2 == 0 || c2 == '>' {
+						break
+					}
+					p.pos++
+				}
+				p.pos++
+				break
+			}
+			child := p.parseElem()
+			tailAdd(child)
+		} else if c != 0 {
+			b := p.pos
+			for {
+				c2 := p.at(p.pos)
+				if c2 == 0 || c2 == '<' || c2 == ' ' || c2 == '\n' || c2 == '\r' || c2 == '\t' {
+					break
+				}
+				p.pos++
+			}
+			if p.pos > b {
+				tailAdd(mk('s', string(p.b[b:p.pos]), nil))
+			}
+		} else {
+			xmlErr("XML: неожиданный конец\n")
+		}
+	}
+	return head
+}
+
+func isElem(t *Node) bool {
+	return t != nil && t.kind == 'b' && t.sub != nil && t.sub.kind == 'b' &&
+		t.sub.sub != nil && t.sub.sub.kind == 's' && t.sub.sub.sub == nil
+}
+
+var outw *bufio.Writer
+
+func serTerm(t *Node) {
+	if t.kind == 's' {
+		outw.WriteString(t.name)
+		return
+	}
+	if t.kind == 'e' {
+		outw.WriteString("<" + t.name)
+		for a := t.sub; a != nil; a = a.sib {
+			var an, av string
+			if a.kind == 'e' {
+				an = a.name
+				if a.fwd != nil {
+					av = a.fwd.name
+				}
+			} else {
+				an = a.sub.name
+				if a.sub.sib != nil {
+					av = a.sub.sib.name
+				}
+			}
+			outw.WriteString(" " + an + "=\"" + av + "\"")
+		}
+		if t.fwd == nil {
+			outw.WriteString("/>")
+			return
+		}
+		outw.WriteString(">")
+		for c := t.fwd; c != nil; c = c.sib {
+			serTerm(c)
+		}
+		outw.WriteString("</" + t.name + ">")
+		return
+	}
+	if isElem(t) {
+		marker := t.sub
+		outw.WriteString("<" + marker.sub.name)
+		for a := marker.sub.sib; a != nil; a = a.sib {
+			av := ""
+			if a.sub.sib != nil {
+				av = a.sub.sib.name
+			}
+			outw.WriteString(" " + a.sub.name + "=\"" + av + "\"")
+		}
+		if marker.sib == nil {
+			outw.WriteString("/>")
+			return
+		}
+		outw.WriteString(">")
+		for c := marker.sib; c != nil; c = c.sib {
+			serTerm(c)
+		}
+		outw.WriteString("</" + marker.sub.name + ">")
+		return
+	}
+	fmt.Fprint(os.Stderr, "сериализация: неизвестный терм\n")
+	os.Exit(2)
+}
+
+// ---------- main ----------
+
+const entryIdx = %%ENTRYIDX%%
+const styleDoc = %%STYLEDOC%%
+
+func atoiGo(s string) int {
+	n := 0
+	sign := 1
+	i := 0
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	if i < len(s) && (s[i] == '-' || s[i] == '+') {
+		if s[i] == '-' {
+			sign = -1
+		}
+		i++
+	}
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		n = n*10 + int(s[i]-'0')
+		i++
+	}
+	return sign * n
+}
+
+func runMain() int {
+	args := os.Args
+	if len(args) < 2 {
+		fmt.Fprintf(os.Stderr, "usage: %s input.xml [--bench [reps]]\n", args[0])
+		return 1
+	}
+	fbuf, err := os.ReadFile(args[1])
+	if err != nil {
+		if os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "%s: No such file or directory\n", args[1])
+		} else {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", args[1], err)
+		}
+		return 1
+	}
+	arena = make([]Node, 1<<22)
+	buildConsts()
+
+	reps := 1
+	if len(args) >= 3 && args[2] == "--bench" {
+		reps = 200
+		if len(args) >= 4 {
+			reps = atoiGo(args[3])
+		}
+	}
+
+	outw = bufio.NewWriterSize(os.Stdout, 1<<16)
+	defer outw.Flush()
+
+	var sum, best float64
+	best = 1e30
+	for r := 0; r < reps; r++ {
+		t0 := time.Now()
+		nMk = 0
+		arenaI = 0
+		buildConsts()
+		p := &xmlParser{b: fbuf}
+		root := p.parseElem()
+		var fargs *Node
+		if styleDoc {
+			root.sib = nil
+			fargs = root
+		} else {
+			fargs = root.sub.sib
+		}
+		res := runFn(entryIdx, fargs)
+		dt := time.Since(t0).Seconds()
+		sum += dt
+		if dt < best {
+			best = dt
+		}
+		if r == 0 && reps == 1 {
+			for t := res; t != nil; t = t.sib {
+				serTerm(t)
+			}
+		}
+	}
+	if reps > 1 {
+		fmt.Fprintf(os.Stderr, "median~%.1f us  best %.1f us  (n=%d reps)\n",
+			sum/float64(reps)*1e6, best*1e6, reps)
+	}
+	_, hasStats := os.LookupEnv("REFAL2C_STATS")
+	if reps > 1 || hasStats {
+		fmt.Fprintf(os.Stderr, "nodes=%d gc=%d\n", nMk, 0)
+	}
+	return 0
+}
+
+func main() {
+	if rc := runMain(); rc != 0 {
+		os.Exit(rc)
+	}
+}
+'''
+# ---- refal2Go (S2a spike): sewn-Go без fusion (emit_match_st/emit_build_st порты) ----
+
+def _emit_match_go(g, pstart, fail, depth):
+    """Прямой Go-код сопоставления списка pstart с цепочкой v<depth> (xml-режим)."""
+    out, i = [], pstart
+    v = "v%d" % depth
+    while g.pats[i][0] != "END":
+        typ, name, bind, sub = g.pats[i]
+        if typ == "ATOM":
+            out.append("if %s == nil || %s.kind != 's' || %s.name != pats[%d].name { goto %s }"
+                       % (v, v, v, i, fail))
+            out.append("%s = %s.sib" % (v, v))
+        elif typ == "SVAR":
+            out.append("if %s == nil || %s.kind != 's' { goto %s }" % (v, v, fail))
+            out.append("if be[%d] == unbound { bs[%d] = %s; be[%d] = %s.sib } "
+                       "else if bs[%d].name != %s.name { goto %s }"
+                       % (bind, bind, v, bind, v, bind, v, fail))
+            out.append("%s = %s.sib" % (v, v))
+        elif typ == "EVAR":
+            out.append("if be[%d] == unbound { bs[%d] = %s; be[%d] = nil } "
+                       "else if !teq(bs[%d], be[%d]) { goto %s }"
+                       % (bind, bind, v, bind, bind, bind, fail))
+            out.append("%s = nil" % v)
+        elif typ == "ELEM":
+            wa, wk = "v%da" % depth, "v%db" % depth
+            wn = "v%d" % (depth + 1)
+            out.append("if %s == nil { goto %s }" % (v, fail))
+            out.append("{")
+            out.append("var tg%d string" % depth)
+            out.append("var %s, %s *Node" % (wa, wk))
+            out.append("if %s.kind == 'e' { tg%d = %s.name; %s = %s.sub; %s = %s.fwd } else {"
+                       % (v, depth, v, wa, v, wk, v))
+            out.append("mk%d := %s.sub" % (depth, v))
+            out.append("if %s.kind != 'b' || mk%d == nil || mk%d.kind != 'b' "
+                       "|| mk%d.sub == nil || mk%d.sub.kind != 's' { goto %s }"
+                       % (v, depth, depth, depth, depth, fail))
+            out.append("tg%d = mk%d.sub.name; %s = mk%d.sub.sib; %s = %s.sub.sib }"
+                       % (depth, depth, wa, depth, wk, v))
+            out.append("if tg%d != pats[%d].name { goto %s }" % (depth, i, fail))
+            out.append("{")
+            out.append("%s := %s" % (wn, wa))
+            out.extend(_emit_match_go(g, bind, fail, depth + 1))
+            out.append("if %s != nil { goto %s }" % (wn, fail))
+            out.append("}")
+            out.append("{")
+            out.append("%s := %s" % (wn, wk))
+            out.extend(_emit_match_go(g, sub, fail, depth + 1))
+            out.append("if %s != nil { goto %s }" % (wn, fail))
+            out.append("}")
+            out.append("}")
+            out.append("%s = %s.sib" % (v, v))
+        elif typ == "SEQ":
+            w = "v%d" % (depth + 1)
+            sv = "sv%d" % depth
+            out.append("if %s == nil { goto %s }" % (v, fail))
+            out.append("{")
+            out.append("%s := %s.sib" % (sv, v))
+            out.append("if %s.kind == 'e' { %s = plainOf(%s) }" % (v, v, v))
+            out.append("if %s.kind != 'b' { goto %s }" % (v, fail))
+            out.append("{")
+            out.append("%s := %s.sub" % (w, v))
+            out.extend(_emit_match_go(g, sub, fail, depth + 1))
+            out.append("if %s != nil { goto %s }" % (w, fail))
+            out.append("}")
+            out.append("%s = %s" % (v, sv))
+            out.append("}")
+        i += 1
+    out.append("if %s != nil { goto %s }" % (v, fail))
+    return out
+
+
+def _emit_build_go(g, bstart, h, p, depth, known_fns):
+    """Прямой Go-код сборки списка bstart в цепочку (h, p); tail=nil (как в C)."""
+    out, i = [], bstart
+    while g.builds[i][0] != "END":
+        typ, name, bind, sub = g.builds[i]
+        is_last = g.builds[i + 1][0] == "END"
+        app = "if %s != nil { %s.sib = t } else { %s = t }; %s = t" % (p, p, h, p)
+        if typ == "ATOM":
+            out.append("{ t := mk('s', builds[%d].name, nil); %s }" % (i, app))
+        elif typ == "SVAR":
+            out.append("{ t := mk('s', bs[%d].name, nil); %s }" % (bind, app))
+        elif typ == "CONST":
+            out.append("{ t := shellCopy(consts[%d]); %s }" % (bind, app))
+        elif typ == "ELEM":
+            ha, pa = "ha%d" % (depth + 1), "pa%d" % (depth + 1)
+            hk, pk = "hk%d" % (depth + 1), "pk%d" % (depth + 1)
+            out.append("{")
+            out.append("var %s, %s, %s, %s *Node" % (ha, pa, hk, pk))
+            out.append("_ = %s; _ = %s" % (pa, pk))
+            out.extend(_emit_build_go(g, bind, ha, pa, depth + 1, known_fns))
+            out.extend(_emit_build_go(g, sub, hk, pk, depth + 1, known_fns))
+            out.append("t := mk('e', builds[%d].name, %s); t.fwd = %s" % (i, ha, hk))
+            out.append(app)
+            out.append("}")
+        elif typ == "SEQ":
+            hn, pn = "h%d" % (depth + 1), "p%d" % (depth + 1)
+            out.append("{")
+            out.append("var %s, %s *Node" % (hn, pn))
+            out.append("_ = %s" % pn)
+            out.extend(_emit_build_go(g, sub, hn, pn, depth + 1, known_fns))
+            out.append('t := mk(\'b\', "", %s)' % hn)
+            out.append(app)
+            out.append("}")
+        elif typ in ("EVAR", "CALL"):
+            if typ == "CALL":
+                an, ap = "ha%d" % (depth + 1), "pa%d" % (depth + 1)
+                if name in known_fns:
+                    call = "runFn(%d, %s)" % (known_fns[name], an)
+                else:
+                    call = "callFn(%s, %s)" % (_go_str(name), an)
+                pro = ["{", "var %s, %s *Node" % (an, ap), "_ = %s" % ap]
+                pro += _emit_build_go(g, sub, an, ap, depth + 1, known_fns)
+                segexpr, endexpr = call, "nil"
+            else:
+                pro = ["{"]
+                segexpr, endexpr = "bs[%d]" % bind, "be[%d]" % bind
+            if is_last:
+                out.extend(pro)
+                if typ == "EVAR":
+                    out.append("seg := %s; end := %s" % (segexpr, endexpr))
+                    out.append("if end == nil { if seg != nil { if %s != nil { %s.sib = seg } "
+                               "else { %s = seg } } } else {" % (p, p, h))
+                    out.append("var last *Node")
+                    out.append("for x := seg; x != end; x = x.sib {")
+                    out.append("c := shellCopy(x)")
+                    out.append("if last != nil { last.sib = c } else if %s != nil { %s.sib = c } "
+                               "else { %s = c }" % (p, p, h))
+                    out.append("last = c }")
+                    out.append("if last != nil { %s = last } }" % p)
+                else:
+                    out.append("seg := %s" % segexpr)
+                    out.append("if seg != nil { if %s != nil { %s.sib = seg } else { %s = seg } }"
+                               % (p, p, h))
+                out.append("}")
+            else:
+                out.extend(pro)
+                out.append("{")
+                out.append("var seg, end, last *Node")
+                out.append("seg = %s; end = %s" % (segexpr, endexpr))
+                out.append("for x := seg; x != end; x = x.sib {")
+                out.append("c := shellCopy(x)")
+                out.append("if last != nil { last.sib = c } else if %s != nil { %s.sib = c } "
+                           "else { %s = c }" % (p, p, h))
+                out.append("last = c }")
+                out.append("if last != nil { %s = last }" % p)
+                out.append("}")
+                out.append("}")
+        i += 1
+    return out
+
+
+def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl):
+    """Полный «сшитый» блок слога прямым Go-кодом (S2a: без fusion) или None."""
+    if not stitchable_pats(g, cl[1]):
+        return None
+    if cl[0] == "tail":
+        pstart, target, bstart = cl[1], cl[2], cl[3]
+    else:
+        pstart, target, bstart = cl[1], None, cl[2]
+    fail = "Lf%d" % lbl
+    L = []
+    L.append("{")
+    L.append("var bs [%d]*Node" % nbinds)
+    L.append("var be [%d]*Node" % nbinds)
+    L.append("_ = bs")
+    L.append("for j := 0; j < %d; j++ { be[j] = unbound }" % nbinds)
+    L.append("{")
+    L.append("v0 := a")
+    L.extend(_emit_match_go(g, pstart, fail, 0))
+    L.append("{")
+    L.append("var h, p *Node")
+    L.append("_ = p")
+    L.extend(_emit_build_go(g, bstart, "h", "p", 0, fname_ix))
+    if cl[0] == "build":
+        L.append("return h")
+    elif target == fname:
+        L.append("a = h; continue")
+    else:
+        if target not in fname_ix:
+            return None
+        L.append("f = %d; a = h; goto nextFn" % fname_ix[target])
+    L.append("}")
+    L.append("%s: ;" % fail)
+    L.append("}")
+    L.append("}")
+    return "\n".join(L)
+
+
+def _generic_clause_go(cl, fname, fname_ix, nbinds):
+    """Generic-стиль блок слога (для guard-клауз): mlist/blist, как в C-sewn."""
+    if cl[0] in ("tail", "gtail"):
+        if cl[0] == "tail":
+            _, pstart, tname, astart, _ = cl
+            gs = []
+        else:
+            _, pstart, gs, tname, astart, _ = cl
+    else:
+        if cl[0] == "build":
+            _, pstart, bstart, _ = cl
+            gs = []
+        else:
+            _, pstart, gs, bstart, _ = cl
+    L = ["{",
+         "var bs [%d]*Node" % nbinds,
+         "var be [%d]*Node" % nbinds,
+         "_ = bs",
+         "for j := 0; j < %d; j++ { be[j] = unbound }" % nbinds]
+    opens = 0
+    L.append("if mlist(%d, a, bs[:], be[:]) {" % pstart)
+    opens += 1
+    for i, (gn, garg, gpat) in enumerate(gs):
+        if gn not in fname_ix:
+            raise SystemExit("хвостовой вызов неизвестной функции %s" % gn)
+        L.append("ga%d := blist(%d, bs[:], be[:], nil)" % (i, garg))
+        L.append("gr%d := runFn(%d, ga%d)" % (i, fname_ix[gn], i))
+        L.append("if mlist(%d, gr%d, bs[:], be[:]) {" % (gpat, i))
+        opens += 1
+    if cl[0] in ("tail", "gtail"):
+        if tname == fname:
+            L.append("a = blist(%d, bs[:], be[:], nil)" % astart)
+            L.append("continue")
+        else:
+            if tname not in fname_ix:
+                raise SystemExit("хвостовой вызов неизвестной функции %s" % tname)
+            L.append("na := blist(%d, bs[:], be[:], nil)" % astart)
+            L.append("f = %d; a = na; goto nextFn" % fname_ix[tname])
+    else:
+        L.append("return blist(%d, bs[:], be[:], nil)" % bstart)
+    for _ in range(opens):
+        L.append("}")
+    L.append("}")
+    return L
+
+
+def emit_go_sewn(src_name, funcs, entry, style, input_mode="xml"):
+    """S2a: sewn Go-программа (прямой код, без fusion); только --input xml."""
+    if input_mode != "xml":
+        raise SystemExit("--target go (sewn): поддерживается только --input xml (S2a)")
+    g = Gen()
+    g.elem = True
+    fn_bodies, _all_names = _compile_clauses(g, funcs)
+    fname_ix = {name: i for i, (name, _, _) in enumerate(fn_bodies)}
+
+    pat_lines = []
+    for t in g.pats:
+        typ, name, bind, sub = t
+        nm = _go_str(name) if typ in ("ATOM", "ELEM") else '""'
+        pat_lines.append("{P_%s, %s, %d, %d}," % (typ, nm, bind, sub))
+    bld_lines = []
+    for t in g.builds:
+        typ, name, bind, sub = t
+        nm = _go_str(name) if typ in ("ATOM", "CALL", "ELEM") else '""'
+        bld_lines.append("{B_%s, %s, %d, %d}," % (typ, nm, bind, sub))
+
+    has_foreign = any((cl[0] == "tail" and cl[2] != name and cl[2] in fname_ix) or
+                      (cl[0] == "gtail" and cl[3] != name and cl[3] in fname_ix)
+                      for name, _, compiled in fn_bodies for cl in compiled)
+    cases = []
+    lbl = 0
+    for idx, (name, _cname, compiled) in enumerate(fn_bodies):
+        lines = ["\tcase %d:" % idx, "\tfor {"]
+        for cl in compiled:
+            nbinds = max(cl[-1], 1)
+            if cl[0] in ("tail", "build"):
+                st = _stitch_clause_go(g, cl, name, nbinds, fname_ix, lbl)
+                if st is not None:
+                    lbl += 1
+                    lines.append(st)
+                    continue
+            lines.extend(_generic_clause_go(cl, name, fname_ix, nbinds))
+        lines.append('\tfmt.Fprintf(os.Stderr, "%s: ни один слог не подошёл\\n", '
+                     + _go_str(name) + ')')
+        lines.append("\tos.Exit(3)")
+        lines.append("\t}")
+        cases.append("\n".join(lines))
+
+    fnames = ", ".join("%s: %d" % (_go_str(nm), ix) for nm, ix in fname_ix.items())
+    code = (GO_SEWN_RUNTIME.replace("%%PATS%%", "\n".join(pat_lines))
+                          .replace("%%BUILDS%%", "\n".join(bld_lines))
+                          .replace("%%CONSTSUB%%", ", ".join(str(x) for x in g.constants) or "0")
+                          .replace("%%FNAMES%%", fnames)
+                          .replace("%%SEWNCASES%%", "\n".join(cases))
+                          .replace("%%NEXTFN%%", "\tnextFn: ;" if has_foreign else "")
+                          .replace("%%ENTRYIDX%%", str(fname_ix[entry]))
+                          .replace("%%STYLEDOC%%", "true" if style == "doc" else "false"))
+    return code
+
+
 def collect_atoms(item):
     if item[0] == "atom":
         yield item[1]
@@ -2801,7 +3759,10 @@ def main():
     if target not in ("c", "cpp", "go"):
         print("--target должен быть c, cpp или go", file=sys.stderr); sys.exit(1)
     if target == "go":
-        sys.stdout.write(emit_go(files[0], funcs, entry, style, input_mode))
+        if generic:
+            sys.stdout.write(emit_go(files[0], funcs, entry, style, input_mode))
+        else:
+            sys.stdout.write(emit_go_sewn(files[0], funcs, entry, style, input_mode))
     else:
         sys.stdout.write(emit_c(files[0], funcs, entry, style, generic, input_mode, target))
 

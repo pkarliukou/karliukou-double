@@ -54,10 +54,13 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.24"
+          cache: false
 
-      - name: "Go-таргет S1 (generic): golden-1000 + nodes == 487483"
-        # --target go детерминирован (PYTHONHASHSEED-независим); generic-путь
-        # обязан давать nodes C-generic эталона и те же выходы, что C-sewn.
+      - name: "Go-таргет: sewn golden-1000 + generic nodes == 487483"
+        # --target go (sewn по умолчанию; --generic — S1) детерминирован
+        # (PYTHONHASHSEED-независим); sewn-Go обязан давать те же выходы,
+        # что C-sewn, а nodes обоих Go-режимов == 487483 (sewn без fusion
+        # повторяет generic-последовательность mk/shell_copy).
         run: |
           python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
             --entry Gmst1 --style content --target go > "$RUNNER_TEMP/gen_r2.go"
@@ -67,6 +70,12 @@ jobs:
           REFAL2C_STATS=1 "$RUNNER_TEMP/gen_r2_go" bench/nodes/rand_201s.xml \
             > /dev/null 2> "$RUNNER_TEMP/go.stats"
           grep -q "nodes=487483" "$RUNNER_TEMP/go.stats"
+          python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
+            --entry Gmst1 --style content --target go --generic > "$RUNNER_TEMP/gen_r2_gen.go"
+          go build -o "$RUNNER_TEMP/gen_r2_go_gen" "$RUNNER_TEMP/gen_r2_gen.go"
+          REFAL2C_STATS=1 "$RUNNER_TEMP/gen_r2_go_gen" bench/nodes/rand_201s.xml \
+            > /dev/null 2> "$RUNNER_TEMP/go_gen.stats"
+          grep -q "nodes=487483" "$RUNNER_TEMP/go_gen.stats"
 
       - name: Байт-матрица семейств 2001 (ожидается «ВСЁ СОШЛОСЬ»)
         # fam/matrix.py не ставит ненулевой exit-код при провале —
