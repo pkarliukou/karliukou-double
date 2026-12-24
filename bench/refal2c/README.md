@@ -12,6 +12,10 @@ cgr54) в самодостаточный C-файл: парсер подмнож
 python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
     --entry Gmst1 --style content > gen_r2.c
 gcc -O2 -o gen_r2 gen_r2.c -lpthread      # -O3 -march=native ещё ~+15%
+# тот же остаток в C++17 (второй бэкенд, те же инварианты; байт-идентичен на гейтах TM/Lox):
+python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
+    --entry Gmst1 --style content --target cpp > gen_r2.cpp
+g++ -O2 -std=c++17 -o gen_r2_cpp gen_r2.cpp -lpthread
 ./gen_r2 examples/TMg256.xml > out.xml    # байт-в-байт со s2_256.xml
 ./gen_r2 examples/TMg256.xml --bench 100  # warm-медиана, stderr
 ```

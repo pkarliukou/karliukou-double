@@ -21,7 +21,7 @@ refal2c.py — мини-кодогенератор: остаток SCP4 (Refal-5
 
 Использование:
   python3 refal2c.py residual.ref [--entry NAME] [--style doc|content] [--generic]
-                                  [--input xml|none|term] > gen.c
+                                  [--input xml|none|term] [--target c|cpp] > gen.c
   gcc -O2 -o gen gen.c
   ./gen input.xml [--bench [reps]]        # выход — байт-в-байт XML
 
@@ -371,12 +371,23 @@ C_RUNTIME = r'''
 #include <string.h>
 #include <time.h>
 #include <pthread.h>
+#include <sys/mman.h>
 
 typedef struct T T;
 struct T { T *sib, *sub, *fwd; const char *name; unsigned char kind; };
 static T *arena; static size_t arena_i, arena_n;
 
+static unsigned long long n_mk, n_gc;
+static int arena_mmap_ok;
+static void *arena_alloc(size_t nbytes) {
+    void *p = mmap(0, nbytes, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (p != MAP_FAILED) { arena_mmap_ok = 1; return p; }
+    arena_mmap_ok = 0;
+    return calloc(1, nbytes);
+}
 static T *mk(unsigned char kind, const char *name, T *sub) {
+    n_mk++;
     if (arena_i >= arena_n) { fprintf(stderr, "arena overflow\n"); exit(2); }
     T *t = &arena[arena_i++];
     t->sib = 0; t->sub = sub; t->fwd = 0; t->name = name; t->kind = kind;
@@ -547,12 +558,13 @@ static T *copy_chain(T *t) {
 }
 static T *gc(T *keep) {
     T *old = arena;
+    size_t old_n = arena_n; int old_mmap = arena_mmap_ok; n_gc++;
     /* геометрический рост: gc редок на крупных прогонах; если памяти нет —
        обычная компактификация в арену прежнего размера */
     size_t new_n = arena_n << 1;
     if (new_n < arena_n || new_n > ((size_t)1 << 26)) new_n = arena_n;
-    T *na = calloc(new_n, sizeof(T));
-    if (!na) { new_n = arena_n; na = calloc(new_n, sizeof(T)); }
+    T *na = (T *)arena_alloc(new_n * sizeof(T));
+    if (!na) { new_n = arena_n; na = (T *)arena_alloc(new_n * sizeof(T)); }
     if (!na) { fprintf(stderr, "gc: out of memory\n"); exit(2); }
     arena = na; arena_n = new_n; arena_i = 0;
     T *res = copy_chain(keep);
@@ -562,7 +574,7 @@ static T *gc(T *keep) {
             if (v && v != UNBOUND) RS[r].p[j] = copy_chain(v);
         }
     build_consts();                 /* константы живут в текущей арене */
-    free(old);
+    if (old_mmap) munmap(old, old_n * sizeof(T)); else free(old);
     return res;
 }
 
@@ -730,14 +742,14 @@ int main(int argc, char **argv) {
 static int run_main(int argc, char **argv) {
 %(INPUT_OPEN)s
 
-    POOL = malloc(1 << 20); pool_i = 0;
+    POOL = (char *)arena_alloc((size_t)1 << 20); pool_i = 0;
     /* интернируем имена таблиц — дальше сравнения указателей */
     for (size_t i = 0; i < sizeof PATS / sizeof PATS[0]; i++)
         if (PATS[i].name) PATS[i].name = intern(PATS[i].name, strlen(PATS[i].name));
     for (size_t i = 0; i < sizeof BUILDS / sizeof BUILDS[0]; i++)
         if (BUILDS[i].name) BUILDS[i].name = intern(BUILDS[i].name, strlen(BUILDS[i].name));
     arena_n = 1 << 22;                       /* живое сжимает gc в хвостовых точках */
-    arena = calloc(arena_n, sizeof(T));
+    arena = (T *)arena_alloc(arena_n * sizeof(T));
     build_consts();
 
     int reps = 1;
@@ -747,7 +759,7 @@ static int run_main(int argc, char **argv) {
     for (int r = 0; r < reps; r++) {
         struct timespec t0, t1;
         clock_gettime(CLOCK_MONOTONIC, &t0);
-        arena_i = 0; build_consts();   /* тёплый повтор: страницы арены не рефолтятся */
+        arena_i = 0; n_mk = 0; build_consts();   /* тёплый повтор: страницы арены не рефолтятся */
 
 %(INPUT_ARGS)s
         if (getenv("REFAL2C_DEBUG")) {
@@ -764,10 +776,24 @@ static int run_main(int argc, char **argv) {
     if (reps > 1)
         fprintf(stderr, "median~%%.1f us  best %%.1f us  (n=%%d reps)\n",
                 sum / reps * 1e6, best * 1e6, reps);
+    if (reps > 1 || getenv("REFAL2C_STATS"))
+        fprintf(stderr, "nodes=%%llu gc=%%llu\n", n_mk, n_gc);
     return 0;
 }
 '''
 
+def cppify(code):
+    """C++17-совместимый вид того же кода: только синтаксические мосты,
+    семантика и структура — те же (MEETING.md, инварианты 1-10)."""
+    code = code.replace("typedef struct T T;\nstruct T {", "struct T {", 1)
+    code = code.replace(
+        "typedef struct { unsigned char typ; const char *name; short bind, sub; } PNode;",
+        "struct PNode { unsigned char typ; const char *name; short bind, sub; };", 1)
+    code = code.replace(
+        "typedef struct { unsigned char typ; const char *name; short bind, sub; } BNode;",
+        "struct BNode { unsigned char typ; const char *name; short bind, sub; };", 1)
+    code = code.replace("= malloc(", "= (char *)malloc(")
+    return code
 
 def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False):
     """Полный «сшитый» блок слога (матч+сборка прямым кодом) или None."""
@@ -809,7 +835,7 @@ def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False):
     return "\n".join(L)
 
 
-def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml"):
+def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", target="c"):
     g = Gen()
     fn_bodies = []      # (cname, [(clause_ix_patstart, body_kind, body_data, nbinds)])
     all_names = set()
@@ -1329,6 +1355,8 @@ static T *parse_obj(void) {
         "NCONSTACT": str(len(g.constants)),
         "CONSTSUB": ", ".join(str(x) for x in g.constants) or "0",
     }
+    if target == "cpp":
+        code = cppify(code)
     return code
 
 
@@ -1345,7 +1373,7 @@ def collect_atoms(item):
 
 def main():
     args = sys.argv[1:]
-    entry, style, generic, input_mode = None, "content", False, "xml"
+    entry, style, generic, input_mode, target = None, "content", False, "xml", "c"
     files = []
     i = 0
     while i < len(args):
@@ -1357,6 +1385,8 @@ def main():
             input_mode = args[i + 1]; i += 2
         elif args[i] == "--generic":
             generic = True; i += 1
+        elif args[i] == "--target":
+            target = args[i + 1]; i += 2
         else:
             files.append(args[i]); i += 1
     if len(files) != 1:
@@ -1374,7 +1404,9 @@ def main():
     if input_mode not in ("xml", "none", "term"):
         print("--input должен быть xml, none или term", file=sys.stderr); sys.exit(1)
 
-    sys.stdout.write(emit_c(files[0], funcs, entry, style, generic, input_mode))
+    if target not in ("c", "cpp"):
+        print("--target должен быть c или cpp", file=sys.stderr); sys.exit(1)
+    sys.stdout.write(emit_c(files[0], funcs, entry, style, generic, input_mode, target))
 
 
 if __name__ == "__main__":
