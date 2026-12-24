@@ -323,12 +323,15 @@ def emit_match_st(g, pstart, fail, depth, anyobj=False):
             out.append("        %s = %s->sib;" % (v, v))
         elif typ == "SEQ":
             w = "v%d" % (depth + 1)
-            out.append("        if (!%s || %s->kind != 'b') goto %s;" % (v, v, fail))
-            out.append("        { T *%s = %s->sub;" % (w, v))
+            sv = "sv%d" % depth
+            out.append("        if (!%s) goto %s;" % (v, fail))
+            out.append("        { T *%s = %s->sib;" % (sv, v))
+            out.append("          if (%s->kind == 'e') %s = plain_of(%s);" % (v, v, v))
+            out.append("          if (%s->kind != 'b') goto %s;" % (v, fail))
+            out.append("          { T *%s = %s->sub;" % (w, v))
             out.extend("  " + ln for ln in emit_match_st(g, sub, fail, depth + 1, anyobj))
-            out.append("          if (%s) goto %s;" % (w, fail))
-            out.append("        }")
-            out.append("        %s = %s->sib;" % (v, v))
+            out.append("            if (%s) goto %s; }" % (w, fail))
+            out.append("          %s = %s; }" % (v, sv))
         i += 1
     out.append("        if (%s) goto %s;" % (v, fail))
     return out
@@ -454,6 +457,19 @@ static T *shell_copy(T *x) {
     return t;
 }
 
+/* 'e' -> plain-форма ((Tag attrs...) kids...): маркер+тег аллоцируются,
+   attrs/kids шарятся. Нужно матчерам P_SEQ: 'e' равен plain всюду. */
+static T *plain_of(T *t) {
+    if (t->kind != 'e') return t;
+    T *tag = mk('s', t->name, 0);
+    tag->sib = t->sub;
+    T *inner = mk('b', 0, tag);
+    inner->sib = t->fwd;
+    T *m = mk('b', 0, inner);
+    m->sib = t->sib;
+    return m;
+}
+
 /* ---------- теневой стек корней GC ---------- */
 #define UNBOUND ((T *)1)
 static struct { T **p; int n; } RS[1 << 20];
@@ -544,7 +560,10 @@ static int teq(T *a, T *b) {
             if (!elem_decode(v, &tg, &at, &kd) || tg != p.name) return 0;
             if (!mlist(p.bind, at, bs, be) || !mlist(p.sub, kd, bs, be)) return 0;
         } else { /* P_SEQ */
+            T *nx = v->sib;
+            if (v->kind == 'e') v = plain_of(v);
             if (v->kind != 'b' || !mlist(p.sub, v->sub, bs, be)) return 0;
+            v = nx; i++; continue;
         }
         v = v->sib; i++;
     }
@@ -1281,6 +1300,23 @@ def _f_fuse_attempts(g, cl, fname_ix, lbl, by_name):
                 break
             stage = _FuseStage(g)
             env = {}
+            _pre_ok = True
+            for _ei, _ex in enumerate(by_name.get(target, [])[:bix]):
+                _ep = _f_cl_parts(_ex)
+                if _ep is None:
+                    _pre_ok = False; break
+                _est = _FuseStage(g)
+                _elbl = "Lpre%d_%d_%d" % (aid, stage_i, _ei)
+                try:
+                    _f_unify_seq(g, _ep[0], tmpl_cur, {}, _est, _elbl)
+                except _AbortFuse:
+                    _pre_ok = False; break
+                stage.decls.extend(_est.decls)
+                stage.code.extend(_est.code)
+                stage.code.append("          goto Lfu%d_%d;" % (aid, stage_i))
+                stage.code.append("    %s: ;" % _elbl)
+            if not _pre_ok:
+                break
             try:
                 _f_unify_seq(g, bp[0], tmpl_cur, env, stage,
                              "Lfu%d_%d" % (aid, stage_i))
