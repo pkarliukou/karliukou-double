@@ -7,7 +7,7 @@
 Бинарь (собранный шага Golden из того же генератора) гоняется с
 REFAL2C_STATS=1; счётчик nodes детерминирован (число mk-аллокаций),
 поэтому assert стабилен: регрессия fusion/B1 видна сразу
-(без fusion — 487483, бюджет 250000; эталон exp16 — 246683).
+(без fusion — 487483, бюджет 210000; эталон exp18 (EXTRA=8) — 202331).
 
 Использование:
   python3 bench/nodes_smoke.py --binary <bin> [--input <xml>] [--budget N]
@@ -18,7 +18,7 @@ import re
 import subprocess
 import sys
 
-BUDGET = 250000
+BUDGET = 210000
 
 
 def main():

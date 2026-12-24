@@ -46,7 +46,7 @@ jobs:
           python3 bench/golden.py check --binary "$RUNNER_TEMP/gen_r2" \
             --manifest golden/manifest.jsonl
 
-      - name: Бюджет nodes на дымовом входе (ожидается ≤250000)
+      - name: Бюджет nodes на дымовом входе (ожидается ≤210000)
         # gen_r2 собран шагом Golden тем же генератором; nodes детерминирован
         run: python3 bench/nodes_smoke.py --binary "$RUNNER_TEMP/gen_r2"
 
