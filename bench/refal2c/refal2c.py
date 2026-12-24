@@ -21,7 +21,7 @@ refal2c.py — мини-кодогенератор: остаток SCP4 (Refal-5
 
 Использование:
   python3 refal2c.py residual.ref [--entry NAME] [--style doc|content] [--generic]
-                                  [--input xml|none|term] [--target c|cpp] > gen.c
+                                  [--input xml|none|term] [--target c|cpp|go] > gen.c
   gcc -O2 -o gen gen.c
   ./gen input.xml [--bench [reps]]        # выход — байт-в-байт XML
 
@@ -1404,10 +1404,9 @@ def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False, fuse_ctx=No
     return "\n".join(L)
 
 
-def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", target="c"):
-    g = Gen()
-    g.elem = (input_mode == "xml")
-    g.fuse = g.elem and not __import__("os").environ.get("REFAL2C_NOFUSE")
+def _compile_clauses(g, funcs):
+    """Общий prep: клаузы -> (fn_bodies, all_names) + таблицы g.pats/g.builds.
+    Используется emit_c и emit_go; g.elem ставит вызывающий."""
     fn_bodies = []      # (cname, [(clause_ix_patstart, body_kind, body_data, nbinds)])
     all_names = set()
 
@@ -1440,6 +1439,14 @@ def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", targe
                 for n in collect_atoms(it):
                     all_names.add(n)
         fn_bodies.append((name, cname, compiled))
+    return fn_bodies, all_names
+
+
+def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", target="c"):
+    g = Gen()
+    g.elem = (input_mode == "xml")
+    g.fuse = g.elem and not __import__("os").environ.get("REFAL2C_NOFUSE")
+    fn_bodies, all_names = _compile_clauses(g, funcs)
 
     def pnode(t):
         typ, name, bind, sub = t
@@ -1933,6 +1940,820 @@ static T *parse_obj(void) {
     return code
 
 
+GO_RUNTIME = r'''// refal2Go S1 (generic): runtime port of C_RUNTIME (mlist/blist tables).
+// Embedded in refal2c.py as GO_RUNTIME; tables serialized by emit_go.
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"os"
+	"time"
+)
+
+type Node struct {
+	sib, sub, fwd *Node
+	name          string
+	kind          byte
+}
+
+var nMk uint64
+
+// Arena: preallocated node array bumped by index (mirrors the C arena and
+// its per-rep reset). Pointers into the slice stay stable because the slice
+// never grows after allocation; overflow falls back to heap nodes.
+var arena []Node
+var arenaI int
+
+func mk(kind byte, name string, sub *Node) *Node {
+	nMk++
+	if arenaI < len(arena) {
+		t := &arena[arenaI]
+		arenaI++
+		t.sib, t.sub, t.fwd = nil, sub, nil
+		t.name = name
+		t.kind = kind
+		return t
+	}
+	return &Node{kind: kind, name: name, sub: sub}
+}
+
+func shellCopy(x *Node) *Node {
+	t := mk(x.kind, x.name, x.sub)
+	if x.kind == 'e' {
+		t.fwd = x.fwd
+	}
+	return t
+}
+
+func plainOf(t *Node) *Node {
+	if t.kind != 'e' {
+		return t
+	}
+	tag := mk('s', t.name, nil)
+	tag.sib = t.sub
+	inner := mk('b', "", tag)
+	inner.sib = t.fwd
+	m := mk('b', "", inner)
+	m.sib = t.sib
+	return m
+}
+
+var unbound = &Node{kind: '!'}
+
+const (
+	P_END = iota
+	P_ATOM
+	P_SVAR
+	P_EVAR
+	P_SEQ
+	P_ELEM
+)
+
+const (
+	B_END = iota
+	B_ATOM
+	B_SVAR
+	B_EVAR
+	B_SEQ
+	B_CALL
+	B_CONST
+	B_ELEM
+)
+
+type PNode struct {
+	typ  int
+	name string
+	bind int
+	sub  int
+}
+
+type BNode struct {
+	typ  int
+	name string
+	bind int
+	sub  int
+}
+
+var pats = []PNode{
+%%PATS%%
+}
+
+var builds = []BNode{
+%%BUILDS%%
+}
+
+var constSub = []int{%%CONSTSUB%%}
+var consts []*Node
+
+func elemDecode(t *Node) (string, *Node, *Node, bool) {
+	if t == nil {
+		return "", nil, nil, false
+	}
+	if t.kind == 'e' {
+		return t.name, t.sub, t.fwd, true
+	}
+	if t.kind != 'b' {
+		return "", nil, nil, false
+	}
+	m := t.sub
+	if m == nil || m.kind != 'b' || m.sub == nil || m.sub.kind != 's' {
+		return "", nil, nil, false
+	}
+	return m.sub.name, m.sub.sib, t.sub.sib, true
+}
+
+func teq(a, b *Node) bool {
+	for a != nil && b != nil {
+		if a.kind != b.kind {
+			ta, aa, ka, oka := elemDecode(a)
+			tb, ab, kb, okb := elemDecode(b)
+			if !oka || !okb {
+				return false
+			}
+			if ta != tb || !teq(aa, ab) || !teq(ka, kb) {
+				return false
+			}
+		} else if a.kind == 'e' {
+			if a.name != b.name || !teq(a.sub, b.sub) || !teq(a.fwd, b.fwd) {
+				return false
+			}
+		} else {
+			if a.name != b.name {
+				return false
+			}
+			if a.kind == 'b' && !teq(a.sub, b.sub) {
+				return false
+			}
+		}
+		a = a.sib
+		b = b.sib
+	}
+	return a == b
+}
+
+func mlist(i int, v *Node, bs, be []*Node) bool {
+	for {
+		p := pats[i]
+		if p.typ == P_END {
+			return v == nil
+		}
+		if p.typ == P_EVAR {
+			if pats[i+1].typ == P_END {
+				if be[p.bind] == unbound {
+					bs[p.bind] = v
+					be[p.bind] = nil
+				} else if !teq(bs[p.bind], be[p.bind]) {
+					return false
+				}
+				return true
+			}
+			end := v
+			for {
+				if be[p.bind] == unbound {
+					bs[p.bind] = v
+					be[p.bind] = end
+					if mlist(i+1, end, bs, be) {
+						return true
+					}
+					be[p.bind] = unbound
+				} else if teq(bs[p.bind], be[p.bind]) && mlist(i+1, end, bs, be) {
+					return true
+				}
+				if end == nil {
+					break
+				}
+				end = end.sib
+			}
+			return false
+		}
+		if v == nil {
+			return false
+		}
+		switch p.typ {
+		case P_ATOM:
+			if v.kind != 's' || v.name != p.name {
+				return false
+			}
+		case P_SVAR:
+			if v.kind != 's' {
+				return false
+			}
+			if be[p.bind] == unbound {
+				bs[p.bind] = v
+				be[p.bind] = v.sib
+			} else if bs[p.bind].name != v.name {
+				return false
+			}
+		case P_ELEM:
+			tg, at, kd, ok := elemDecode(v)
+			if !ok || tg != p.name {
+				return false
+			}
+			if !mlist(p.bind, at, bs, be) || !mlist(p.sub, kd, bs, be) {
+				return false
+			}
+		default: // P_SEQ
+			nx := v.sib
+			if v.kind == 'e' {
+				v = plainOf(v)
+			}
+			if v.kind != 'b' || !mlist(p.sub, v.sub, bs, be) {
+				return false
+			}
+			v = nx
+			i++
+			continue
+		}
+		v = v.sib
+		i++
+	}
+}
+
+func buildConsts() {
+	consts = make([]*Node, len(constSub))
+	dbs := []*Node{nil}
+	dbe := []*Node{unbound}
+	for k := range constSub {
+		consts[k] = blist(constSub[k], dbs, dbe, nil)
+	}
+}
+
+func bnode(i int, bs, be []*Node) *Node {
+	b := builds[i]
+	switch b.typ {
+	case B_ATOM:
+		return mk('s', b.name, nil)
+	case B_SVAR:
+		return bs[b.bind]
+	case B_SEQ:
+		return mk('b', "", blist(b.sub, bs, be, nil))
+	case B_CALL:
+		return callFn(b.name, blist(b.sub, bs, be, nil))
+	case B_CONST:
+		return consts[b.bind]
+	case B_ELEM:
+		t := mk('e', b.name, blist(b.bind, bs, be, nil))
+		t.fwd = blist(b.sub, bs, be, nil)
+		return t
+	}
+	fmt.Fprintf(os.Stderr, "bnode %d\n", b.typ)
+	os.Exit(2)
+	return nil
+}
+
+func blist(i int, bs, be []*Node, tail *Node) *Node {
+	var head, prev *Node
+	for builds[i].typ != B_END {
+		b := builds[i]
+		if b.typ == B_EVAR || b.typ == B_CALL {
+			var seg, end *Node
+			if b.typ == B_EVAR {
+				seg = bs[b.bind]
+				end = be[b.bind]
+			} else {
+				seg = callFn(b.name, blist(b.sub, bs, be, nil))
+				end = nil
+			}
+			if seg != nil {
+				if end == nil && tail == nil && builds[i+1].typ == B_END {
+					// хвостовой срез/вызов последним элементом — шарим
+					if prev != nil {
+						prev.sib = seg
+					} else {
+						head = seg
+					}
+					return head
+				}
+				var last *Node
+				for x := seg; x != end; x = x.sib {
+					c := shellCopy(x)
+					if last != nil {
+						last.sib = c
+					} else if prev != nil {
+						prev.sib = c
+					} else {
+						head = c
+					}
+					last = c
+				}
+				if last != nil {
+					prev = last
+				}
+			}
+		} else {
+			var t *Node
+			if b.typ == B_CONST || b.typ == B_SVAR {
+				t = shellCopy(bnode(i, bs, be))
+			} else {
+				t = bnode(i, bs, be)
+			}
+			if prev != nil {
+				prev.sib = t
+			} else {
+				head = t
+			}
+			prev = t
+		}
+		i++
+	}
+	if prev != nil {
+		prev.sib = tail
+	} else {
+		head = tail
+	}
+	return head
+}
+
+// ---------- диспетчер (зеркало generic-эмиссии run_fn) ----------
+
+type guardCall struct {
+	fn   int
+	garg int
+	gpat int
+}
+
+type clause struct {
+	kind   int // 0 tail, 1 gtail, 2 build, 3 gbuild
+	pstart int
+	guards []guardCall
+	target int // индекс функции для tail/gtail, -1 для build
+	body   int // astart (tail) или bstart (build)
+	nbinds int
+}
+
+type rfunc struct {
+	name    string
+	clauses []clause
+}
+
+var funcs = []rfunc{
+%%FUNCS%%
+}
+
+var fnByName map[string]int
+
+func init() {
+	fnByName = make(map[string]int, len(funcs))
+	for i := range funcs {
+		fnByName[funcs[i].name] = i
+	}
+}
+
+func callFn(fname string, args *Node) *Node {
+	ix, ok := fnByName[fname]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "нет функции %s\n", fname)
+		os.Exit(2)
+	}
+	return runFn(ix, args)
+}
+
+func runFn(f int, a *Node) *Node {
+	fn := funcs[f]
+loop:
+	for {
+		for _, cl := range fn.clauses {
+			bs := make([]*Node, cl.nbinds)
+			be := make([]*Node, cl.nbinds)
+			for j := range be {
+				be[j] = unbound
+			}
+			if !mlist(cl.pstart, a, bs, be) {
+				continue
+			}
+			ok := true
+			for _, g := range cl.guards {
+				ga := blist(g.garg, bs, be, nil)
+				gr := runFn(g.fn, ga)
+				if !mlist(g.gpat, gr, bs, be) {
+					ok = false
+					break
+				}
+			}
+			if !ok {
+				continue
+			}
+			if cl.kind == 0 || cl.kind == 1 {
+				na := blist(cl.body, bs, be, nil)
+				if cl.target == f {
+					a = na
+					continue loop
+				}
+				f = cl.target
+				fn = funcs[f]
+				a = na
+				continue loop
+			}
+			return blist(cl.body, bs, be, nil)
+		}
+		fmt.Fprintf(os.Stderr, "%s: ни один слог не подошёл\n", fn.name)
+		os.Exit(3)
+	}
+}
+
+// ---------- XML-парсер/сериализатор (кодировка стенда) ----------
+
+type xmlParser struct {
+	b   []byte
+	pos int
+}
+
+func (p *xmlParser) at(i int) byte {
+	if i >= 0 && i < len(p.b) {
+		return p.b[i]
+	}
+	return 0
+}
+
+func xmlErr(msg string) {
+	fmt.Fprint(os.Stderr, msg)
+	os.Exit(1)
+}
+
+func (p *xmlParser) skipJunk() {
+	for {
+		for {
+			c := p.at(p.pos)
+			if c == ' ' || c == '\n' || c == '\r' || c == '\t' {
+				p.pos++
+			} else {
+				break
+			}
+		}
+		s := p.b[p.pos:]
+		if len(s) >= 3 && s[0] == '<' && s[1] == '!' && s[2] == '-' {
+			i := bytes.Index(s[3:], []byte("-->"))
+			if i < 0 {
+				xmlErr("XML: незакрытый комментарий\n")
+			}
+			p.pos += 3 + i + 3
+		} else if len(s) >= 2 && s[0] == '<' && (s[1] == '?' || s[1] == '!') {
+			i := bytes.IndexByte(s, '>')
+			if i < 0 {
+				xmlErr("XML: служебная конструкция\n")
+			}
+			p.pos += i + 1
+		} else {
+			break
+		}
+	}
+}
+
+func (p *xmlParser) parseElem() *Node {
+	p.skipJunk()
+	if p.at(p.pos) != '<' {
+		xmlErr("XML: ожидался <\n")
+	}
+	p.pos++
+	nb := p.pos
+	for {
+		c := p.at(p.pos)
+		if c == 0 || c == ' ' || c == '>' || c == '/' || c == '\n' || c == '\r' || c == '\t' {
+			break
+		}
+		p.pos++
+	}
+	tag := string(p.b[nb:p.pos])
+
+	marker := mk('b', "", mk('s', tag, nil))
+	head := mk('b', "", marker)
+	tailp := &marker.sib
+	atp := &marker.sub.sib
+	tailAdd := func(t *Node) { *tailp = t; tailp = &t.sib }
+	attrAdd := func(t *Node) { *atp = t; atp = &t.sib }
+
+	for {
+		p.skipJunk()
+		c := p.at(p.pos)
+		if c == '>' || c == '/' {
+			break
+		}
+		ab := p.pos
+		for {
+			c = p.at(p.pos)
+			if c == 0 || c == '=' || c == ' ' || c == '>' {
+				break
+			}
+			p.pos++
+		}
+		aname := string(p.b[ab:p.pos])
+		p.skipJunk()
+		if p.at(p.pos) == '=' {
+			p.pos++
+			p.skipJunk()
+			if p.at(p.pos) == '"' {
+				p.pos++
+				vb := p.pos
+				for {
+					c = p.at(p.pos)
+					if c == 0 || c == '"' {
+						break
+					}
+					p.pos++
+				}
+				attr := mk('b', "", mk('s', aname, nil))
+				attr.sub.sib = mk('s', string(p.b[vb:p.pos]), nil)
+				attrAdd(attr)
+				p.pos++
+			}
+		}
+	}
+	if p.at(p.pos) == '/' {
+		p.pos += 2
+		return head
+	}
+	p.pos++
+	for {
+		p.skipJunk()
+		c := p.at(p.pos)
+		if c == '<' {
+			if p.at(p.pos+1) == '/' {
+				p.pos += 2
+				for {
+					c2 := p.at(p.pos)
+					if c2 == 0 || c2 == '>' {
+						break
+					}
+					p.pos++
+				}
+				p.pos++
+				break
+			}
+			child := p.parseElem()
+			tailAdd(child)
+		} else if c != 0 {
+			b := p.pos
+			for {
+				c2 := p.at(p.pos)
+				if c2 == 0 || c2 == '<' || c2 == ' ' || c2 == '\n' || c2 == '\r' || c2 == '\t' {
+					break
+				}
+				p.pos++
+			}
+			if p.pos > b {
+				tailAdd(mk('s', string(p.b[b:p.pos]), nil))
+			}
+		} else {
+			xmlErr("XML: неожиданный конец\n")
+		}
+	}
+	return head
+}
+
+func isElem(t *Node) bool {
+	return t != nil && t.kind == 'b' && t.sub != nil && t.sub.kind == 'b' &&
+		t.sub.sub != nil && t.sub.sub.kind == 's' && t.sub.sub.sub == nil
+}
+
+var outw *bufio.Writer
+
+func serTerm(t *Node) {
+	if t.kind == 's' {
+		outw.WriteString(t.name)
+		return
+	}
+	if t.kind == 'e' {
+		outw.WriteString("<" + t.name)
+		for a := t.sub; a != nil; a = a.sib {
+			var an, av string
+			if a.kind == 'e' {
+				an = a.name
+				if a.fwd != nil {
+					av = a.fwd.name
+				}
+			} else {
+				an = a.sub.name
+				if a.sub.sib != nil {
+					av = a.sub.sib.name
+				}
+			}
+			outw.WriteString(" " + an + "=\"" + av + "\"")
+		}
+		if t.fwd == nil {
+			outw.WriteString("/>")
+			return
+		}
+		outw.WriteString(">")
+		for c := t.fwd; c != nil; c = c.sib {
+			serTerm(c)
+		}
+		outw.WriteString("</" + t.name + ">")
+		return
+	}
+	if isElem(t) {
+		marker := t.sub
+		outw.WriteString("<" + marker.sub.name)
+		for a := marker.sub.sib; a != nil; a = a.sib {
+			av := ""
+			if a.sub.sib != nil {
+				av = a.sub.sib.name
+			}
+			outw.WriteString(" " + a.sub.name + "=\"" + av + "\"")
+		}
+		if marker.sib == nil {
+			outw.WriteString("/>")
+			return
+		}
+		outw.WriteString(">")
+		for c := marker.sib; c != nil; c = c.sib {
+			serTerm(c)
+		}
+		outw.WriteString("</" + marker.sub.name + ">")
+		return
+	}
+	fmt.Fprint(os.Stderr, "сериализация: неизвестный терм\n")
+	os.Exit(2)
+}
+
+// ---------- main ----------
+
+const entryIdx = %%ENTRYIDX%%
+const styleDoc = %%STYLEDOC%%
+
+func atoiGo(s string) int {
+	n := 0
+	sign := 1
+	i := 0
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	if i < len(s) && (s[i] == '-' || s[i] == '+') {
+		if s[i] == '-' {
+			sign = -1
+		}
+		i++
+	}
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		n = n*10 + int(s[i]-'0')
+		i++
+	}
+	return sign * n
+}
+
+func runMain() int {
+	args := os.Args
+	if len(args) < 2 {
+		fmt.Fprintf(os.Stderr, "usage: %s input.xml [--bench [reps]]\n", args[0])
+		return 1
+	}
+	fbuf, err := os.ReadFile(args[1])
+	if err != nil {
+		if os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "%s: No such file or directory\n", args[1])
+		} else {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", args[1], err)
+		}
+		return 1
+	}
+	arena = make([]Node, 1<<22)
+	buildConsts()
+
+	reps := 1
+	if len(args) >= 3 && args[2] == "--bench" {
+		reps = 200
+		if len(args) >= 4 {
+			reps = atoiGo(args[3])
+		}
+	}
+
+	outw = bufio.NewWriterSize(os.Stdout, 1<<16)
+	defer outw.Flush()
+
+	var sum, best float64
+	best = 1e30
+	for r := 0; r < reps; r++ {
+		t0 := time.Now()
+		nMk = 0
+		arenaI = 0
+		buildConsts()
+		p := &xmlParser{b: fbuf}
+		root := p.parseElem()
+		var fargs *Node
+		if styleDoc {
+			root.sib = nil
+			fargs = root
+		} else {
+			fargs = root.sub.sib
+		}
+		res := runFn(entryIdx, fargs)
+		dt := time.Since(t0).Seconds()
+		sum += dt
+		if dt < best {
+			best = dt
+		}
+		if r == 0 && reps == 1 {
+			for t := res; t != nil; t = t.sib {
+				serTerm(t)
+			}
+		}
+	}
+	if reps > 1 {
+		fmt.Fprintf(os.Stderr, "median~%.1f us  best %.1f us  (n=%d reps)\n",
+			sum/float64(reps)*1e6, best*1e6, reps)
+	}
+	_, hasStats := os.LookupEnv("REFAL2C_STATS")
+	if reps > 1 || hasStats {
+		fmt.Fprintf(os.Stderr, "nodes=%d gc=%d\n", nMk, 0)
+	}
+	return 0
+}
+
+func main() {
+	if rc := runMain(); rc != 0 {
+		os.Exit(rc)
+	}
+}
+'''
+
+
+# ---- refal2Go (S1): generic-Go (таблицы + интерпретирующий рантайм) ----
+
+def _go_str(s):
+    """Go-литерал строки: как cstr, но прочие control-char — в \\xNN."""
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif o < 0x20 or o == 0x7f:
+            out.append("\\x%02x" % o)
+        else:
+            out.append(ch)
+    return '"' + "".join(out) + '"'
+
+
+def emit_go(src_name, funcs, entry, style, input_mode="xml"):
+    """S1: generic Go-программа (--target go всегда generic; sewn/fusion нет).
+
+    Поддерживается только --input xml (term/none — Lox-рантайм — позже).
+    Таблицы PATS/BUILDS и клаузы сериализуются из того же prep, что emit_c.
+    """
+    if input_mode != "xml":
+        raise SystemExit("--target go: поддерживается только --input xml (S1)")
+    g = Gen()
+    g.elem = True
+    fn_bodies, _all_names = _compile_clauses(g, funcs)
+    fname_ix = {name: i for i, (name, _, _) in enumerate(fn_bodies)}
+
+    pat_lines = []
+    for t in g.pats:
+        typ, name, bind, sub = t
+        nm = _go_str(name) if typ in ("ATOM", "ELEM") else '""'
+        pat_lines.append("{P_%s, %s, %d, %d}," % (typ, nm, bind, sub))
+    bld_lines = []
+    for t in g.builds:
+        typ, name, bind, sub = t
+        nm = _go_str(name) if typ in ("ATOM", "CALL", "ELEM") else '""'
+        bld_lines.append("{B_%s, %s, %d, %d}," % (typ, nm, bind, sub))
+
+    def guards_str(gs):
+        return "[]guardCall{" + ", ".join(
+            "{%d, %d, %d}" % (fname_ix[gn], garg, gp) for gn, garg, gp in gs) + "}"
+
+    fn_lines = []
+    for name, _cname, compiled in fn_bodies:
+        cls = []
+        for cl in compiled:
+            if cl[0] == "tail":
+                _, pstart, fname, astart, nbinds = cl
+                if fname not in fname_ix:
+                    raise SystemExit("хвостовой вызов неизвестной функции %s" % fname)
+                cls.append("{0, %d, nil, %d, %d, %d}"
+                           % (pstart, fname_ix[fname], astart, nbinds))
+            elif cl[0] == "gtail":
+                _, pstart, gs, fname, astart, nbinds = cl
+                if fname not in fname_ix:
+                    raise SystemExit("хвостовой вызов неизвестной функции %s" % fname)
+                cls.append("{1, %d, %s, %d, %d, %d}"
+                           % (pstart, guards_str(gs), fname_ix[fname], astart, nbinds))
+            elif cl[0] == "build":
+                _, pstart, bstart, nbinds = cl
+                cls.append("{2, %d, nil, -1, %d, %d}" % (pstart, bstart, nbinds))
+            else:  # gbuild
+                _, pstart, gs, bstart, nbinds = cl
+                cls.append("{3, %d, %s, -1, %d, %d}"
+                           % (pstart, guards_str(gs), bstart, nbinds))
+        fn_lines.append("{%s, []clause{%s}}," % (_go_str(name), ", ".join(cls)))
+
+    code = (GO_RUNTIME.replace("%%PATS%%", "\n".join(pat_lines))
+                      .replace("%%BUILDS%%", "\n".join(bld_lines))
+                      .replace("%%FUNCS%%", "\n".join(fn_lines))
+                      .replace("%%CONSTSUB%%", ", ".join(str(x) for x in g.constants) or "0")
+                      .replace("%%ENTRYIDX%%", str(fname_ix[entry]))
+                      .replace("%%STYLEDOC%%", "true" if style == "doc" else "false"))
+    return code
+
+
 def collect_atoms(item):
     if item[0] == "atom":
         yield item[1]
@@ -1977,9 +2798,12 @@ def main():
     if input_mode not in ("xml", "none", "term"):
         print("--input должен быть xml, none или term", file=sys.stderr); sys.exit(1)
 
-    if target not in ("c", "cpp"):
-        print("--target должен быть c или cpp", file=sys.stderr); sys.exit(1)
-    sys.stdout.write(emit_c(files[0], funcs, entry, style, generic, input_mode, target))
+    if target not in ("c", "cpp", "go"):
+        print("--target должен быть c, cpp или go", file=sys.stderr); sys.exit(1)
+    if target == "go":
+        sys.stdout.write(emit_go(files[0], funcs, entry, style, input_mode))
+    else:
+        sys.stdout.write(emit_c(files[0], funcs, entry, style, generic, input_mode, target))
 
 
 if __name__ == "__main__":

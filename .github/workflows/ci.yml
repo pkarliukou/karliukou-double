@@ -2,7 +2,7 @@ name: CI
 
 # Судья стенда karliukou-double: каждый push проверяется байт-в-байт
 # против эталонов 2001 г. и golden-набора. Легаси-тулчейн SCP4/Refal-5
-# НЕ требуется — только python3 (stdlib) и gcc.
+# НЕ требуется — только python3 (stdlib), gcc и Go (один шаг --target go).
 #
 # reference_2001 клонируется из соседнего публичного репозитория
 # karliukou-legacy-archive (скрипты ищут его по пути dirname(repo)/...).
@@ -49,6 +49,24 @@ jobs:
       - name: Бюджет nodes на дымовом входе (ожидается ≤210000)
         # gen_r2 собран шагом Golden тем же генератором; nodes детерминирован
         run: python3 bench/nodes_smoke.py --binary "$RUNNER_TEMP/gen_r2"
+
+      - name: Go (для шага --target go)
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: "Go-таргет S1 (generic): golden-1000 + nodes == 487483"
+        # --target go детерминирован (PYTHONHASHSEED-независим); generic-путь
+        # обязан давать nodes C-generic эталона и те же выходы, что C-sewn.
+        run: |
+          python3 bench/refal2c/refal2c.py result/TMDoublePQ/r_TMDoublePQ_2.ref \
+            --entry Gmst1 --style content --target go > "$RUNNER_TEMP/gen_r2.go"
+          go build -o "$RUNNER_TEMP/gen_r2_go" "$RUNNER_TEMP/gen_r2.go"
+          python3 bench/golden.py check --binary "$RUNNER_TEMP/gen_r2_go" \
+            --manifest golden/manifest.jsonl
+          REFAL2C_STATS=1 "$RUNNER_TEMP/gen_r2_go" bench/nodes/rand_201s.xml \
+            > /dev/null 2> "$RUNNER_TEMP/go.stats"
+          grep -q "nodes=487483" "$RUNNER_TEMP/go.stats"
 
       - name: Байт-матрица семейств 2001 (ожидается «ВСЁ СОШЛОСЬ»)
         # fam/matrix.py не ставит ненулевой exit-код при провале —
