@@ -934,6 +934,10 @@ class _AbortFuse(Exception):
     pass
 
 
+class _AbortFuseStatic(_AbortFuse):
+    """Доказуемо дизъюнктно: паттерн никогда не сматчится (конкретные факты шаблона)."""
+
+
 class _FuseStage:
     """Аккумулятор runtime-проверок одного этапа унификации."""
 
@@ -1057,7 +1061,9 @@ def _f_unify_item_vs_node(g, pat_i, nodev, env, stage, fail):
 
 
 def _f_unify_item_vs_item(g, pat_i, item, env, stage, fail):
-    """Паттерн-элемент против конкретного шаблонного элемента."""
+    """Паттерн-элемент против конкретного шаблонного элемента.
+    nodeitem несёт факт kind=='s' (SVAR-матчер проверяет): kind-проверки сняты,
+    SEQ/ELEM против nodeitem статически дизъюнктны."""
     typ, name, bind, sub = g.pats[pat_i]
     it = item[0]
     if typ == "SVAR":
@@ -1068,53 +1074,52 @@ def _f_unify_item_vs_item(g, pat_i, item, env, stage, fail):
         elif it == "const":
             ct = g.builds[g.constants[item[1]]]
             if ct[0] != "ATOM":
-                raise _AbortFuse
+                raise _AbortFuseStatic
             env[bind] = ("item", item)
         elif it == "nodeitem":
-            nv = stage.snap(item[1])
-            stage.code.append("          if (%s->kind != 's') goto %s;" % (nv, fail))
-            env[bind] = ("node", nv)
+            env[bind] = ("node", stage.snap(item[1]))
         else:
-            raise _AbortFuse
+            raise _AbortFuseStatic
         return
     if typ == "ATOM":
         if it == "atom":
             if item[1] != name:
-                raise _AbortFuse
+                raise _AbortFuseStatic
         elif it == "const":
             ct = g.builds[g.constants[item[1]]]
             if not (ct[0] == "ATOM" and ct[1] == name):
-                raise _AbortFuse
+                raise _AbortFuseStatic
         elif it == "nodeitem":
-            _f_check_atom_node(stage, fail, stage.snap(item[1]), pat_i)
+            nv = stage.snap(item[1])
+            stage.code.append(
+                "          if (%s->name != PATS[%d].name) goto %s;" % (nv, pat_i, fail))
         else:
-            raise _AbortFuse
+            raise _AbortFuseStatic
         return
     if typ == "SEQ":
         if it == "seq":
             _f_unify_seq(g, sub, item[1], env, stage, fail)
         elif it == "nodeitem":
-            nv = stage.snap(item[1])
-            stage.code.append("          if (%s->kind != 'b') goto %s;" % (nv, fail))
-            nv2 = stage.newtemp()
-            stage.code.append("          %s = %s->sub;" % (nv2, nv))
-            _f_unify_seq(g, sub, [("seg", nv2, "0", True)], env, stage, fail)
+            raise _AbortFuseStatic
+        elif it == "atom":
+            raise _AbortFuseStatic
         else:
             raise _AbortFuse
         return
     if typ == "ELEM":
         if it == "elem":
             if item[1] != name:
-                raise _AbortFuse
+                raise _AbortFuseStatic
             _f_unify_seq(g, bind, item[3], env, stage, fail)
             _f_unify_seq(g, sub, item[4], env, stage, fail)
         elif it == "nodeitem":
-            _f_unify_item_vs_node(g, pat_i, stage.snap(item[1]), env, stage, fail)
+            raise _AbortFuseStatic
+        elif it == "atom":
+            raise _AbortFuseStatic
         else:
             raise _AbortFuse
         return
     raise _AbortFuse
-
 
 def _f_unify_seq(g, pat_i, pieces, env, stage, fail):
     """Унификация последовательности паттерна с шаблонными кусочками."""
@@ -1129,7 +1134,7 @@ def _f_unify_seq(g, pat_i, pieces, env, stage, fail):
             pieces = []
             continue
         if not pieces:
-            raise _AbortFuse
+            raise _AbortFuseStatic
         head = pieces[0]
         if head[0] == "seg":
             _, start, end, iszero = head
@@ -1147,7 +1152,7 @@ def _f_unify_seq(g, pat_i, pieces, env, stage, fail):
             pieces.pop(0)
     for p in pieces:
         if p[0] != "seg":
-            raise _AbortFuse
+            raise _AbortFuseStatic
         _, start, end, iszero = p
         sv = stage.snap(start)
         if iszero:
@@ -1264,6 +1269,19 @@ def _f_cl_parts(cl):
     return None
 
 
+def _f_hoist_pure(decls, code):
+    """Проверки без stage-temp'ов — вперёд: дискриминаторы на стабильных узлах
+    (bs/be/PATS) срабатывают раньше зависимых от temp'ов walks."""
+    if len(code) < 2:
+        return code
+    temps = [nm for _t, nm in decls]
+    if not temps:
+        return code
+    def _pure(ln):
+        return not any(re.search(r"\b%s\b" % re.escape(t), ln) for t in temps)
+    return [ln for ln in code if _pure(ln)] + [ln for ln in code if not _pure(ln)]
+
+
 def _f_fuse_attempts(g, cl, fname_ix, lbl, by_name):
     """Кандидаты B из целевой функции A: унификация паттерна B с билдом A.
     Возвращает список stage-списков (этап 0 = сам A). Глубже первого
@@ -1309,10 +1327,15 @@ def _f_fuse_attempts(g, cl, fname_ix, lbl, by_name):
                 _elbl = "Lpre%d_%d_%d" % (aid, stage_i, _ei)
                 try:
                     _f_unify_seq(g, _ep[0], tmpl_cur, {}, _est, _elbl)
+                except _AbortFuseStatic:
+                    continue      # ранняя клауза доказуемо не сматчится — проверки не нужны
                 except _AbortFuse:
-                    _pre_ok = False; break
+                    if not _est.code:
+                        _pre_ok = False; break
+                    # partial-prefix: необходимые условия уже эмитированы; если все
+                    # пройдут — фолбэк (как полный guard), провал любого — клауза мимо
                 stage.decls.extend(_est.decls)
-                stage.code.extend(_est.code)
+                stage.code.extend(_f_hoist_pure(_est.decls, _est.code))
                 stage.code.append("          goto Lfu%d_%d;" % (aid, stage_i))
                 stage.code.append("    %s: ;" % _elbl)
             if not _pre_ok:
