@@ -158,6 +158,7 @@ def parse_file(src):
 class Gen:
     def __init__(self):
         self.pats, self.builds = [], []
+        self.elem = False
         self.constants = []          # индексы поддеревьев в builds, построенных один раз
 
     @staticmethod
@@ -168,6 +169,16 @@ class Gen:
         if item[0] == "seq":
             return all(Gen.is_const(x) for x in item[1])
         return False
+
+    @staticmethod
+    def _elem_shape(it):
+        """Элемент ((Tag attrs…) kids…): маркер — скобка с атомом-тегом первой."""
+        if it[0] != "seq" or not it[1]:
+            return None
+        m = it[1][0]
+        if m[0] != "seq" or not m[1] or m[1][0][0] != "atom":
+            return None
+        return m[1][0][1], m[1][1:], it[1][1:]
 
     # ---- паттерны: P_ATOM/P_SVAR/P_EVAR/P_SEQ/P_END ----
     def plist(self, items, binds):
@@ -182,6 +193,11 @@ class Gen:
             elif it[0] == "var":
                 b = binds.setdefault(it[2], len(binds))
                 self.pats[k] = ("SVAR" if it[1] == "s" else "EVAR", "", b, -1)
+            elif self.elem and self._elem_shape(it) is not None:
+                tag, attr_items, kid_items = self._elem_shape(it)
+                asub = self.plist(attr_items, binds)
+                ksub = self.plist(kid_items, binds)
+                self.pats[k] = ("ELEM", tag, asub, ksub)   # bind := атрибуты, sub := дети
             elif it[0] == "seq":
                 sub = self.plist(it[1], binds)
                 self.pats[k] = ("SEQ", "", -1, sub)
@@ -213,6 +229,11 @@ class Gen:
                 self.builds[k] = ("ATOM", it[1], -1, -1)
             elif it[0] == "var":
                 self.builds[k] = ("SVAR" if it[1] == "s" else "EVAR", "", binds[it[2]], -1)
+            elif self.elem and self._elem_shape(it) is not None:
+                tag, attr_items, kid_items = self._elem_shape(it)
+                asub = self.blist(attr_items, binds)
+                ksub = self.blist(kid_items, binds)
+                self.builds[k] = ("ELEM", tag, asub, ksub)   # bind := атрибуты, sub := дети
             elif it[0] == "seq":
                 sub = self.blist(it[1], binds)
                 self.builds[k] = ("SEQ", "", -1, sub)
@@ -243,6 +264,8 @@ def stitchable_pats(g, pstart):
                     return False
                 seen.add(bind)
             elif typ == "SEQ" and not walk(sub):
+                return False
+            elif typ == "ELEM" and not (walk(bind) and walk(sub)):
                 return False
             i += 1
         return True
@@ -278,6 +301,24 @@ def emit_match_st(g, pstart, fail, depth, anyobj=False):
                        % (bind, bind, v, bind))
             out.append("        else if (!teq(bs[%d], be[%d])) goto %s;" % (bind, bind, fail))
             out.append("        %s = 0;" % v)
+        elif typ == "ELEM":
+            wa, wk = "v%da" % depth, "v%db" % depth
+            out.append("        if (!%s) goto %s;" % (v, fail))
+            out.append("        { const char *tg%d; T *%s, *%s;" % (depth, wa, wk))
+            out.append("          if (%s->kind == 'e') { tg%d = %s->name; %s = %s->sub; %s = %s->fwd; }"
+                       % (v, depth, v, wa, v, wk, v))
+            out.append("          else { T *mk%d = %s->sub;"
+                       " if (%s->kind != 'b' || !mk%d || mk%d->kind != 'b' || !mk%d->sub || mk%d->sub->kind != 's') goto %s;"
+                       " tg%d = mk%d->sub->name; %s = mk%d->sub->sib; %s = %s->sub->sib; }"
+                       % (depth, v, v, depth, depth, depth, depth, fail, depth, depth, wa, depth, wk, v))
+            out.append("          if (tg%d != PATS[%d].name) goto %s;" % (depth, i, fail))
+            out.append("          { T *v%d = %s;" % (depth + 1, wa))
+            out.extend("  " + ln for ln in emit_match_st(g, bind, fail, depth + 1, anyobj))
+            out.append("            if (v%d) goto %s; }" % (depth + 1, fail))
+            out.append("          { T *v%d = %s;" % (depth + 1, wk))
+            out.extend("  " + ln for ln in emit_match_st(g, sub, fail, depth + 1, anyobj))
+            out.append("            if (v%d) goto %s; } }" % (depth + 1, fail))
+            out.append("        %s = %s->sib;" % (v, v))
         elif typ == "SEQ":
             w = "v%d" % (depth + 1)
             out.append("        if (!%s || %s->kind != 'b') goto %s;" % (v, v, fail))
@@ -303,13 +344,24 @@ def emit_build_st(g, bstart, h, p, depth, known_fns, anyobj=False):
             out.append(app + " }")
         elif typ == "SVAR":
             if anyobj:
-                out.append("        { T *t = mk(bs[%d]->kind, bs[%d]->name, bs[%d]->sub);"
-                           % (bind, bind, bind))
+                out.append("        { T *t = shell_copy(bs[%d]);" % bind)
+
             else:
                 out.append("        { T *t = mk('s', bs[%d]->name, 0);" % bind)
             out.append(app + " }")
         elif typ == "CONST":
-            out.append("        { T *x = CONSTS[%d], *t = mk(x->kind, x->name, x->sub);" % bind)
+            out.append("        { T *x = CONSTS[%d], *t = shell_copy(x);" % bind)
+            out.append(app + " }")
+        elif typ == "ELEM":
+            ha, pa = "ha%d" % (depth + 1), "pa%d" % (depth + 1)
+            hk, pk = "hk%d" % (depth + 1), "pk%d" % (depth + 1)
+            out.append("        { T *%s = 0, *%s = 0, *%s = 0, *%s = 0;" % (ha, pa, hk, pk))
+            out.append("          rpush(&%s, 1); rpush(&%s, 1); rpush(&%s, 1); rpush(&%s, 1);"
+                       % (ha, pa, hk, pk))
+            out.extend("  " + ln for ln in emit_build_st(g, bind, ha, pa, depth + 1, known_fns, anyobj))
+            out.extend("  " + ln for ln in emit_build_st(g, sub, hk, pk, depth + 1, known_fns, anyobj))
+            out.append("          rpop(4);")
+            out.append("          T *t = mk('e', BUILDS[%d].name, %s); t->fwd = %s;" % (i, ha, hk))
             out.append(app + " }")
         elif typ == "SEQ":
             hn, pn = "h%d" % (depth + 1), "p%d" % (depth + 1)
@@ -343,7 +395,7 @@ def emit_build_st(g, bstart, h, p, depth, known_fns, anyobj=False):
                                % (p, p, h))
                     out.append("          else { T *last = 0;")
                     out.append("            for (T *x = seg; x != end; x = x->sib) {")
-                    out.append("              T *c = mk(x->kind, x->name, x->sub);")
+                    out.append("              T *c = shell_copy(x);")
                     out.append("              if (last) last->sib = c; else if (%s) %s->sib = c; else %s = c;"
                                % (p, p, h))
                     out.append("              last = c; }")
@@ -355,7 +407,7 @@ def emit_build_st(g, bstart, h, p, depth, known_fns, anyobj=False):
                 out.extend(pro)
                 out.append("          { T *seg = %s, *end = %s, *last = 0;" % (segexpr, endexpr))
                 out.append("            for (T *x = seg; x != end; x = x->sib) {")
-                out.append("              T *c = mk(x->kind, x->name, x->sub);")
+                out.append("              T *c = shell_copy(x);")
                 out.append("              if (last) last->sib = c; else if (%s) %s->sib = c; else %s = c;"
                            % (p, p, h))
                 out.append("              last = c; }")
@@ -394,6 +446,12 @@ static T *mk(unsigned char kind, const char *name, T *sub) {
     return t;
 }
 
+static T *shell_copy(T *x) {
+    T *t = mk(x->kind, x->name, x->sub);
+    if (x->kind == 'e') t->fwd = x->fwd;
+    return t;
+}
+
 /* ---------- теневой стек корней GC ---------- */
 #define UNBOUND ((T *)1)
 static struct { T **p; int n; } RS[1 << 20];
@@ -417,15 +475,33 @@ static const char *intern(const char *s, size_t n) {
 
 /* ---------- матчер ---------- */
 typedef struct { unsigned char typ; const char *name; short bind, sub; } PNode;
-enum { P_END, P_ATOM, P_SVAR, P_EVAR, P_SEQ };
+enum { P_END, P_ATOM, P_SVAR, P_EVAR, P_SEQ, P_ELEM };
 static PNode PATS[] = {
 %(PATS)s
 };
 
+static int elem_decode(T *t, const char **tag, T **attrs, T **kids) {
+    if (!t) return 0;
+    if (t->kind == 'e') { *tag = t->name; *attrs = t->sub; *kids = t->fwd; return 1; }
+    if (t->kind != 'b') return 0;
+    T *m = t->sub;
+    if (!m || m->kind != 'b' || !m->sub || m->sub->kind != 's') return 0;
+    *tag = m->sub->name; *attrs = m->sub->sib; *kids = t->sub->sib;
+    return 1;
+}
+
 static int teq(T *a, T *b) {
     while (a && b) {
-        if (a->kind != b->kind || a->name != b->name) return 0;
-        if (a->kind == 'b' && !teq(a->sub, b->sub)) return 0;
+        if (a->kind != b->kind) {
+            const char *ta, *tb; T *aa, *ka, *ab, *kb;
+            if (!elem_decode(a, &ta, &aa, &ka) || !elem_decode(b, &tb, &ab, &kb)) return 0;
+            if (ta != tb || !teq(aa, ab) || !teq(ka, kb)) return 0;
+        } else if (a->kind == 'e') {
+            if (a->name != b->name || !teq(a->sub, b->sub) || !teq(a->fwd, b->fwd)) return 0;
+        } else {
+            if (a->name != b->name) return 0;
+            if (a->kind == 'b' && !teq(a->sub, b->sub)) return 0;
+        }
         a = a->sib; b = b->sib;
     }
     return a == b;
@@ -461,6 +537,10 @@ static int teq(T *a, T *b) {
             %(SVAR_KIND)s
             if (be[p.bind] == UNBOUND) { bs[p.bind] = v; be[p.bind] = v->sib; }
             else if (%(SVAR_REPEAT)s) return 0;
+        } else if (p.typ == P_ELEM) {
+            const char *tg; T *at, *kd;
+            if (!elem_decode(v, &tg, &at, &kd) || tg != p.name) return 0;
+            if (!mlist(p.bind, at, bs, be) || !mlist(p.sub, kd, bs, be)) return 0;
         } else { /* P_SEQ */
             if (v->kind != 'b' || !mlist(p.sub, v->sub, bs, be)) return 0;
         }
@@ -470,7 +550,7 @@ static int teq(T *a, T *b) {
 
 /* ---------- сборщик ---------- */
 typedef struct { unsigned char typ; const char *name; short bind, sub; } BNode;
-enum { B_END, B_ATOM, B_SVAR, B_EVAR, B_SEQ, B_CALL, B_CONST };
+enum { B_END, B_ATOM, B_SVAR, B_EVAR, B_SEQ, B_CALL, B_CONST, B_ELEM };
 static T *call_fn(const char *fname, T *args);
 static T *blist(int i, T **bs, T **be, T *tail);
 
@@ -491,6 +571,8 @@ static T *bnode(int i, T **bs, T **be) {
     case B_ATOM: return mk('s', b.name, 0);
     case B_SVAR: return bs[b.bind];
     case B_SEQ:  return mk('b', 0, blist(b.sub, bs, be, 0));
+    case B_ELEM: { T *t = mk('e', b.name, blist(b.bind, bs, be, 0));
+                     t->fwd = blist(b.sub, bs, be, 0); return t; }
     case B_CONST: return CONSTS[b.bind];
     default: fprintf(stderr, "bnode %%d\n", b.typ); exit(2);
     }
@@ -514,7 +596,7 @@ static T *blist(int i, T **bs, T **be, T *tail) {
             }
             T *last = 0;
             for (T *x = seg; x != end; x = x->sib) {
-                T *c = mk(x->kind, x->name, x->sub);
+                T *c = shell_copy(x);
                 if (last) last->sib = c; else if (prev) prev->sib = c; else head = c;
                 last = c;
             }
@@ -523,7 +605,7 @@ static T *blist(int i, T **bs, T **be, T *tail) {
             T *t;
             if (b.typ == B_CONST || b.typ == B_SVAR) {
                 T *x = bnode(i, bs, be);
-                t = mk(x->kind, x->name, x->sub);   /* свежая оболочка, sub общий */
+                t = shell_copy(x);   /* свежая оболочка, sub общий */
             } else {
                 t = bnode(i, bs, be);
             }
@@ -541,6 +623,15 @@ static T *blist(int i, T **bs, T **be, T *tail) {
 static T *copy_chain(T *t);
 static T *copy_node(T *t) {
     if (!t) return 0;
+    if (t->kind == 'E') return t->fwd;   /* уже скопирован: fwd — форвард */
+    if (t->kind == 'e') {
+        T *at = t->sub, *kd = t->fwd;
+        T *n = mk('e', t->name, 0);
+        t->kind = 'E'; t->fwd = n;
+        n->sub = copy_chain(at);
+        n->fwd = copy_chain(kd);
+        return n;
+    }
     if (t->fwd) return t->fwd;
     T *n = mk(t->kind, t->name, 0);
     t->fwd = n;
@@ -675,6 +766,18 @@ static int is_elem(T *t) {
 
 static void ser_term(T *t) {
     if (t->kind == 's') { fputs(t->name, stdout); return; }
+    if (t->kind == 'e') {
+        printf("<%%s", t->name);
+        for (T *a = t->sub; a; a = a->sib)
+            printf(" %%s=\"%%s\"", a->kind == 'e' ? a->name : a->sub->name,
+                   a->kind == 'e' ? (a->fwd ? a->fwd->name : "")
+                                  : (a->sub->sib ? a->sub->sib->name : ""));
+        if (!t->fwd) { printf("/>"); return; }
+        printf(">");
+        for (T *c = t->fwd; c; c = c->sib) ser_term(c);
+        printf("</%%s>", t->name);
+        return;
+    }
     if (is_elem(t)) {
         T *marker = t->sub;
         printf("<%%s", marker->sub->name);
@@ -695,6 +798,8 @@ static void dump_chain(T *t, int ind);
 static void dump_term(T *t, int ind) {
     for (int k = 0; k < ind; k++) fputc(' ', stderr);
     if (t->kind == 's') { fprintf(stderr, "SYM %%s\n", t->name); return; }
+    if (t->kind == 'e') { fprintf(stderr, "ELEM %%s\n", t->name);
+                          dump_chain(t->sub, ind + 2); dump_chain(t->fwd, ind + 2); return; }
     fprintf(stderr, "BRACKET\n");
     dump_chain(t->sub, ind + 2);
 }
@@ -837,6 +942,7 @@ def stitch_clause(g, cl, fname, nbinds, fname_ix, lbl, anyobj=False):
 
 def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", target="c"):
     g = Gen()
+    g.elem = (input_mode == "xml")
     fn_bodies = []      # (cname, [(clause_ix_patstart, body_kind, body_data, nbinds)])
     all_names = set()
 
@@ -873,12 +979,12 @@ def emit_c(src_name, funcs, entry, style, generic=False, input_mode="xml", targe
     def pnode(t):
         typ, name, bind, sub = t
         return '{ %s, %s, %d, %d }' % (
-            "P_" + typ, cstr(name) if typ == "ATOM" else "0", bind, sub)
+            "P_" + typ, cstr(name) if typ in ("ATOM", "ELEM") else "0", bind, sub)
 
     def bnode(t):
         typ, name, bind, sub = t
         return '{ %s, %s, %d, %d }' % (
-            "B_" + typ, cstr(name) if typ in ("ATOM", "CALL") else "0", bind, sub)
+            "B_" + typ, cstr(name) if typ in ("ATOM", "CALL", "ELEM") else "0", bind, sub)
 
     # ---- трамплин: все функции остатка — в одном диспетчере run_fn -------
     # Хвостовые вызовы становятся goto-переходами между case-блоками (кадры
