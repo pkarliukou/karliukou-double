@@ -2754,7 +2754,7 @@ def emit_go(src_name, funcs, entry, style, input_mode="xml"):
     return code
 
 
-GO_SEWN_RUNTIME = r'''// refal2Go S2a (sewn): runtime mirror of C run_fn emission (no fusion).
+GO_SEWN_RUNTIME = r'''// refal2Go S2b (sewn): runtime mirror of C run_fn emission (fusion).
 // Embedded in refal2c.py as GO_SEWN_RUNTIME; clause code by emit_go_sewn.
 package main
 
@@ -3575,7 +3575,7 @@ def _emit_build_go(g, bstart, h, p, depth, known_fns):
     return out
 
 
-def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl):
+def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl, fuse_ctx=None):
     """Полный «сшитый» блок слога прямым Go-кодом (S2a: без fusion) или None."""
     if not stitchable_pats(g, cl[1]):
         return None
@@ -3593,6 +3593,9 @@ def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl):
     L.append("{")
     L.append("v0 := a")
     L.extend(_emit_match_go(g, pstart, fail, 0))
+    if fuse_ctx is not None and getattr(g, "fuse", False):
+        for _stages in _f_fuse_attempts_go(g, cl, fname_ix, lbl, fuse_ctx):
+            L.extend(_f_emit_attempt_go(g, _stages, lbl, fname, fname_ix))
     L.append("{")
     L.append("var h, p *Node")
     L.append("_ = p")
@@ -3658,14 +3661,359 @@ def _generic_clause_go(cl, fname, fname_ix, nbinds):
     return L
 
 
+# ---- S2b: fusion stage-форматтеры для Go (порты _f_*; C-версии не трогаем) ----
+
+class _FuseStageGo:
+    """Аккумулятор runtime-проверок одного этапа унификации (Go)."""
+
+    def __init__(self, g):
+        self.g = g
+        self.decls = []            # [(typ, name)] — var-объявления в начале блока
+        self.code = []             # строки проверок (Go)
+
+    def newtemp(self, typ="*Node", prefix="fu"):
+        self.g.fu_ctr += 1
+        nm = "%s%d" % (prefix, self.g.fu_ctr)
+        self.decls.append((typ, nm))
+        return nm
+
+    def snap(self, expr):
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", expr) or \
+                re.fullmatch(r"(bs|be)\[\d+\]", expr):
+            return expr
+        nv = self.newtemp()
+        self.code.append("%s = %s" % (nv, expr))
+        return nv
+
+
+def _f_check_atom_node_go(stage, fail, nodev, pat_i):
+    stage.code.append(
+        "if %s == nil || %s.kind != 's' || %s.name != pats[%d].name { goto %s }"
+        % (nodev, nodev, nodev, pat_i, fail))
+
+
+def _f_unify_item_vs_node_go(g, pat_i, nodev, env, stage, fail):
+    """Паттерн-элемент против существующего узла nodev (Go-проверки)."""
+    typ, name, bind, sub = g.pats[pat_i]
+    if typ == "ATOM":
+        _f_check_atom_node_go(stage, fail, nodev, pat_i)
+    elif typ == "SVAR":
+        if bind in env:
+            raise _AbortFuse
+        stage.code.append("if %s == nil || %s.kind != 's' { goto %s }" % (nodev, nodev, fail))
+        env[bind] = ("node", nodev)
+    elif typ == "SEQ":
+        stage.code.append("if %s == nil || %s.kind != 'b' { goto %s }" % (nodev, nodev, fail))
+        nv = stage.newtemp()
+        stage.code.append("%s = %s.sub" % (nv, nodev))
+        _f_unify_seq_go(g, sub, [("seg", nv, "0", True)], env, stage, fail)
+    elif typ == "ELEM":
+        tg = stage.newtemp("string", "ftg")
+        wa = stage.newtemp()
+        wk = stage.newtemp()
+        mk = stage.newtemp(prefix="fmk")
+        stage.code.append("if %s == nil { goto %s }" % (nodev, fail))
+        stage.code.append(
+            "if %s.kind == 'e' { %s = %s.name; %s = %s.sub; %s = %s.fwd } else {"
+            % (nodev, tg, nodev, wa, nodev, wk, nodev))
+        stage.code.append("%s = %s.sub" % (mk, nodev))
+        stage.code.append(
+            "if %s.kind != 'b' || %s == nil || %s.kind != 'b' "
+            "|| %s.sub == nil || %s.sub.kind != 's' { goto %s }"
+            % (nodev, mk, mk, mk, mk, fail))
+        stage.code.append("%s = %s.sub.name; %s = %s.sub.sib; %s = %s.sub.sib }"
+                          % (tg, mk, wa, mk, wk, nodev))
+        stage.code.append("if %s != pats[%d].name { goto %s }" % (tg, pat_i, fail))
+        _f_unify_seq_go(g, bind, [("seg", wa, "0", True)], env, stage, fail)
+        _f_unify_seq_go(g, sub, [("seg", wk, "0", True)], env, stage, fail)
+    else:
+        raise _AbortFuse
+
+
+def _f_unify_item_vs_item_go(g, pat_i, item, env, stage, fail):
+    """Паттерн-элемент против конкретного шаблонного элемента (Go)."""
+    typ, name, bind, sub = g.pats[pat_i]
+    it = item[0]
+    if typ == "SVAR":
+        if bind in env:
+            raise _AbortFuse
+        if it == "atom":
+            env[bind] = ("item", item)
+        elif it == "const":
+            ct = g.builds[g.constants[item[1]]]
+            if ct[0] != "ATOM":
+                raise _AbortFuseStatic
+            env[bind] = ("item", item)
+        elif it == "nodeitem":
+            env[bind] = ("node", stage.snap(item[1]))
+        else:
+            raise _AbortFuseStatic
+        return
+    if typ == "ATOM":
+        if it == "atom":
+            if item[1] != name:
+                raise _AbortFuseStatic
+        elif it == "const":
+            ct = g.builds[g.constants[item[1]]]
+            if not (ct[0] == "ATOM" and ct[1] == name):
+                raise _AbortFuseStatic
+        elif it == "nodeitem":
+            nv = stage.snap(item[1])
+            stage.code.append("if %s.name != pats[%d].name { goto %s }" % (nv, pat_i, fail))
+        else:
+            raise _AbortFuseStatic
+        return
+    if typ == "SEQ":
+        if it == "seq":
+            _f_unify_seq_go(g, sub, item[1], env, stage, fail)
+        elif it == "nodeitem":
+            raise _AbortFuseStatic
+        elif it == "atom":
+            raise _AbortFuseStatic
+        else:
+            raise _AbortFuse
+        return
+    if typ == "ELEM":
+        if it == "elem":
+            if item[1] != name:
+                raise _AbortFuseStatic
+            _f_unify_seq_go(g, bind, item[3], env, stage, fail)
+            _f_unify_seq_go(g, sub, item[4], env, stage, fail)
+        elif it == "nodeitem":
+            raise _AbortFuseStatic
+        elif it == "atom":
+            raise _AbortFuseStatic
+        else:
+            raise _AbortFuse
+        return
+    raise _AbortFuse
+
+
+def _f_unify_seq_go(g, pat_i, pieces, env, stage, fail):
+    """Унификация последовательности паттерна с шаблонными кусочками (Go)."""
+    pieces = list(pieces)
+    while g.pats[pat_i][0] != "END":
+        typ, name, bind, sub = g.pats[pat_i]
+        cur, pat_i = pat_i, pat_i + 1
+        if typ == "EVAR":
+            if bind in env:
+                raise _AbortFuse
+            env[bind] = ("pieces", list(pieces))
+            pieces = []
+            continue
+        if not pieces:
+            raise _AbortFuseStatic
+        head = pieces[0]
+        if head[0] == "seg":
+            _, start, end, iszero = head
+            nodev = stage.snap(start)
+            if iszero:
+                stage.code.append("if %s == nil { goto %s }" % (nodev, fail))
+            else:
+                stage.code.append("if %s == %s { goto %s }" % (nodev, end, fail))
+            _f_unify_item_vs_node_go(g, cur, nodev, env, stage, fail)
+            nv = stage.newtemp()
+            stage.code.append("%s = %s.sib" % (nv, nodev))
+            pieces[0] = ("seg", nv, end, iszero)
+        else:
+            _f_unify_item_vs_item_go(g, cur, head, env, stage, fail)
+            pieces.pop(0)
+    for p in pieces:
+        if p[0] != "seg":
+            raise _AbortFuseStatic
+        _, start, end, iszero = p
+        sv = stage.snap(start)
+        if iszero:
+            stage.code.append("if %s != nil { goto %s }" % (sv, fail))
+        else:
+            stage.code.append("if %s != %s { goto %s }" % (sv, end, fail))
+
+
+def _f_emit_build_pieces_go(g, pieces, h, p, depth):
+    """Сборка шаблонных кусочков в цепочку (h, p) — аналог emit_build_go (Go)."""
+    out = []
+    app = "if %s != nil { %s.sib = t } else { %s = t }; %s = t" % (p, p, h, p)
+    for idx, piece in enumerate(pieces):
+        is_last = idx == len(pieces) - 1
+        t0 = piece[0]
+        if t0 == "seg":
+            _, start, end, _iszero = piece
+            endexpr = "nil" if end == "0" else end
+            out.append("{")
+            out.append("var seg, end *Node")
+            out.append("seg = %s; end = %s" % (start, endexpr))
+            if is_last:
+                out.append("if end == nil { if seg != nil { if %s != nil { %s.sib = seg } "
+                           "else { %s = seg } } } else {" % (p, p, h))
+                out.append("var last *Node")
+                out.append("for x := seg; x != end; x = x.sib {")
+                out.append("c := shellCopy(x)")
+                out.append("if last != nil { last.sib = c } else if %s != nil { %s.sib = c } "
+                           "else { %s = c }" % (p, p, h))
+                out.append("last = c }")
+                out.append("if last != nil { %s = last } }" % p)
+            else:
+                out.append("var last *Node")
+                out.append("for x := seg; x != end; x = x.sib {")
+                out.append("c := shellCopy(x)")
+                out.append("if last != nil { last.sib = c } else if %s != nil { %s.sib = c } "
+                           "else { %s = c }" % (p, p, h))
+                out.append("last = c }")
+                out.append("if last != nil { %s = last }" % p)
+            out.append("}")
+        elif t0 == "atom":
+            out.append("{ t := mk('s', builds[%d].name, nil); %s }" % (piece[2], app))
+        elif t0 == "const":
+            out.append("{ t := shellCopy(consts[%d]); %s }" % (piece[1], app))
+        elif t0 == "nodeitem":
+            out.append("{ t := shellCopy(%s); %s }" % (piece[1], app))
+        elif t0 == "seq":
+            hn, pn = "h%d" % (depth + 1), "p%d" % (depth + 1)
+            out.append("{")
+            out.append("var %s, %s *Node" % (hn, pn))
+            out.append("_ = %s" % pn)
+            out.extend(_f_emit_build_pieces_go(g, piece[1], hn, pn, depth + 1))
+            out.append('t := mk(\'b\', "", %s)' % hn)
+            out.append(app)
+            out.append("}")
+        elif t0 == "elem":
+            ha, pa = "ha%d" % (depth + 1), "pa%d" % (depth + 1)
+            hk, pk = "hk%d" % (depth + 1), "pk%d" % (depth + 1)
+            out.append("{")
+            out.append("var %s, %s, %s, %s *Node" % (ha, pa, hk, pk))
+            out.append("_ = %s; _ = %s" % (pa, pk))
+            out.extend(_f_emit_build_pieces_go(g, piece[3], ha, pa, depth + 1))
+            out.extend(_f_emit_build_pieces_go(g, piece[4], hk, pk, depth + 1))
+            out.append("t := mk('e', builds[%d].name, %s); t.fwd = %s" % (piece[2], ha, hk))
+            out.append(app)
+            out.append("}")
+        else:
+            raise AssertionError(t0)
+    return out
+
+
+def _f_emit_build_tail_go(g, tmpl, tail, cur_fn, fname_ix):
+    """Блок: собрать tmpl в h и исполнить хвост (Go, как в _stitch_clause_go)."""
+    kind, target = tail
+    L = ["{", "var h, p *Node", "_ = p"]
+    L.extend(_f_emit_build_pieces_go(g, tmpl, "h", "p", 0))
+    if kind == "build":
+        L.append("return h")
+    elif target == cur_fn:
+        L.append("a = h; continue")
+    else:
+        L.append("f = %d; a = h; goto nextFn" % fname_ix[target])
+    L.append("}")
+    return L
+
+
+def _f_emit_attempt_go(g, stages, lbl, cur_fn, fname_ix):
+    """Вложенные stage-блоки (Go): проверки i -> goto Lfu<lbl>_<i> на провале."""
+    L = []
+    aid = stages[0].get("aid", lbl)
+    k = len(stages) - 1
+    all_code = "\n".join(ln for st in stages[1:] for ln in st["code"])
+    for i in range(1, k + 1):
+        L.append("{")
+        for typ, nm in stages[i]["decls"]:
+            L.append("var %s %s" % (nm, typ))
+            L.append("_ = %s" % nm)
+        L.extend(stages[i]["code"])
+    L.extend(_f_emit_build_tail_go(g, stages[k]["tmpl"], stages[k]["tail"], cur_fn, fname_ix))
+    for i in range(k, 0, -1):
+        if ("goto Lfu%d_%d" % (aid, i)) in all_code:
+            L.append("Lfu%d_%d: ;" % (aid, i))
+        L.append("}")
+        if i - 1 >= 1:
+            L.extend(_f_emit_build_tail_go(g, stages[i - 1]["tmpl"], stages[i - 1]["tail"],
+                                           cur_fn, fname_ix))
+    return L
+
+
+def _f_fuse_attempts_go(g, cl, fname_ix, lbl, by_name):
+    """Go-версия _f_fuse_attempts: те же решения, Go-строки проверок."""
+    out = []
+    if not getattr(g, "fuse", False) or cl[0] != "tail":
+        return out
+    target = cl[2]
+    if target not in fname_ix:
+        return out
+    try:
+        tmpl0 = _f_pieces_from_builds(g, cl[3])
+    except _AbortFuse:
+        return out
+    est0 = _f_est(tmpl0)
+    for bix, bcl in enumerate(by_name.get(target, [])):
+        if bcl is not cl:
+            continue        # B4 v1: только самоцикл A->A (петля)
+        bp = _f_cl_parts(bcl)
+        if bp is None or not stitchable_pats(g, bp[0]):
+            continue
+        try:
+            est_b = _f_est(_f_pieces_from_builds(g, bp[2]))
+        except _AbortFuse:
+            continue
+        g.fu_ctr += 1
+        aid = g.fu_ctr
+        stages = [{"tmpl": tmpl0, "tail": ("tail", target), "aid": aid}]
+        tmpl_cur, est_cur = tmpl0, est0
+        bfn, bcl_cur = target, bcl
+        for stage_i in range(1, _FUSE_EXTRA + 1):
+            bp = _f_cl_parts(bcl_cur)
+            if bp is None:
+                break
+            stage = _FuseStageGo(g)
+            env = {}
+            _pre_ok = True
+            for _ei, _ex in enumerate(by_name.get(target, [])[:bix]):
+                _ep = _f_cl_parts(_ex)
+                if _ep is None:
+                    _pre_ok = False; break
+                _est = _FuseStageGo(g)
+                _elbl = "Lpre%d_%d_%d" % (aid, stage_i, _ei)
+                try:
+                    _f_unify_seq_go(g, _ep[0], tmpl_cur, {}, _est, _elbl)
+                except _AbortFuseStatic:
+                    continue      # ранняя клауза доказуемо не сматчится
+                except _AbortFuse:
+                    if not _est.code:
+                        _pre_ok = False; break
+                stage.decls.extend(_est.decls)
+                stage.code.extend(_f_hoist_pure(_est.decls, _est.code))
+                stage.code.append("goto Lfu%d_%d" % (aid, stage_i))
+                if any(("goto %s" % _elbl) in ln for ln in _est.code):
+                    stage.code.append("%s: ;" % _elbl)
+            if not _pre_ok:
+                break
+            try:
+                _f_unify_seq_go(g, bp[0], tmpl_cur, env, stage,
+                                "Lfu%d_%d" % (aid, stage_i))
+                composed = _f_pieces_from_builds(g, bp[2], env=env)
+            except _AbortFuse:
+                break
+            if _f_est(composed) >= est_cur + est_b:
+                break
+            tail = ("build", None) if bcl_cur[0] == "build" else ("tail", bp[1])
+            stages.append({"tmpl": composed, "tail": tail,
+                           "decls": stage.decls, "code": stage.code})
+            tmpl_cur, est_cur = composed, _f_est(composed)
+            if bcl_cur[0] != "tail" or bp[1] != bfn:
+                break
+        if len(stages) > 1:
+            out.append(stages)
+    return out
+
+
 def emit_go_sewn(src_name, funcs, entry, style, input_mode="xml"):
     """S2a: sewn Go-программа (прямой код, без fusion); только --input xml."""
     if input_mode != "xml":
         raise SystemExit("--target go (sewn): поддерживается только --input xml (S2a)")
     g = Gen()
     g.elem = True
+    g.fuse = not __import__("os").environ.get("REFAL2C_NOFUSE")
     fn_bodies, _all_names = _compile_clauses(g, funcs)
     fname_ix = {name: i for i, (name, _, _) in enumerate(fn_bodies)}
+    by_name = {name: compiled for name, _, compiled in fn_bodies}
 
     pat_lines = []
     for t in g.pats:
@@ -3688,7 +4036,7 @@ def emit_go_sewn(src_name, funcs, entry, style, input_mode="xml"):
         for cl in compiled:
             nbinds = max(cl[-1], 1)
             if cl[0] in ("tail", "build"):
-                st = _stitch_clause_go(g, cl, name, nbinds, fname_ix, lbl)
+                st = _stitch_clause_go(g, cl, name, nbinds, fname_ix, lbl, fuse_ctx=by_name)
                 if st is not None:
                     lbl += 1
                     lines.append(st)
