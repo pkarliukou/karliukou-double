@@ -1949,7 +1949,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"time"
+%%GOIMPORTS%%	"time"
 )
 
 type Node struct {
@@ -2093,7 +2093,7 @@ func teq(a, b *Node) bool {
 	return a == b
 }
 
-func mlist(i int, v *Node, bs, be []*Node) bool {
+%%TERMBLOCK%%func mlist(i int, v *Node, bs, be []*Node) bool {
 	for {
 		p := pats[i]
 		if p.typ == P_END {
@@ -2137,13 +2137,11 @@ func mlist(i int, v *Node, bs, be []*Node) bool {
 				return false
 			}
 		case P_SVAR:
-			if v.kind != 's' {
-				return false
-			}
+			%%SVARKIND%%
 			if be[p.bind] == unbound {
 				bs[p.bind] = v
 				be[p.bind] = v.sib
-			} else if bs[p.bind].name != v.name {
+			} else if %%SVARREPEAT%% {
 				return false
 			}
 		case P_ELEM:
@@ -2302,7 +2300,7 @@ func init() {
 }
 
 func callFn(fname string, args *Node) *Node {
-	ix, ok := fnByName[fname]
+%%LOXDISPATCH%%	ix, ok := fnByName[fname]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "нет функции %s\n", fname)
 		os.Exit(2)
@@ -2326,7 +2324,7 @@ loop:
 			ok := true
 			for _, g := range cl.guards {
 				ga := blist(g.garg, bs, be, nil)
-				gr := runFn(g.fn, ga)
+%%FOREIGNGUARD%%
 				if !mlist(g.gpat, gr, bs, be) {
 					ok = false
 					break
@@ -2341,7 +2339,7 @@ loop:
 					a = na
 					continue loop
 				}
-				f = cl.target
+%%FOREIGNTAIL%%
 				fn = funcs[f]
 				a = na
 				continue loop
@@ -2593,20 +2591,7 @@ func atoiGo(s string) int {
 }
 
 func runMain() int {
-	args := os.Args
-	if len(args) < 2 {
-		fmt.Fprintf(os.Stderr, "usage: %s input.xml [--bench [reps]]\n", args[0])
-		return 1
-	}
-	fbuf, err := os.ReadFile(args[1])
-	if err != nil {
-		if os.IsNotExist(err) {
-			fmt.Fprintf(os.Stderr, "%s: No such file or directory\n", args[1])
-		} else {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", args[1], err)
-		}
-		return 1
-	}
+%%INPUTOPEN%%
 	arena = make([]Node, 1<<22)
 	buildConsts()
 
@@ -2628,15 +2613,7 @@ func runMain() int {
 		nMk = 0
 		arenaI = 0
 		buildConsts()
-		p := &xmlParser{b: fbuf}
-		root := p.parseElem()
-		var fargs *Node
-		if styleDoc {
-			root.sib = nil
-			fargs = root
-		} else {
-			fargs = root.sub.sib
-		}
+%%INPUTARGS%%
 		res := runFn(entryIdx, fargs)
 		dt := time.Since(t0).Seconds()
 		sum += dt
@@ -2692,18 +2669,570 @@ def _go_str(s):
     return '"' + "".join(out) + '"'
 
 
+
+# ---- refal2Go: --input term/none (anyobj + Lox-рантайм; порт C) ----
+
+_GO_XML_OPEN = r'''	args := os.Args
+	if len(args) < 2 {
+		fmt.Fprintf(os.Stderr, "usage: %s input.xml [--bench [reps]]\n", args[0])
+		return 1
+	}
+	fbuf, err := os.ReadFile(args[1])
+	if err != nil {
+		if os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "%s: No such file or directory\n", args[1])
+		} else {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", args[1], err)
+		}
+		return 1
+	}'''
+
+_GO_XML_ARGS = r'''		p := &xmlParser{b: fbuf}
+		root := p.parseElem()
+		var fargs *Node
+		if styleDoc {
+			root.sib = nil
+			fargs = root
+		} else {
+			fargs = root.sub.sib
+		}'''
+
+_GO_TERM_OPEN = _GO_XML_OPEN.replace("input.xml", "termfile")
+
+_GO_EXT_IX = {nm: i for i, nm in enumerate(
+    ("Ferr", "Ftick", "Fclock", "Fput", "Fcat", "Fnl", "Fj2s", "Fadd", "Fsub",
+     "Fmul", "Fdiv", "Fgt", "Fge", "Fjeq", "Fdeep", "Fiset"))}
+
+_LOX_DISPATCH = (
+    '\tif fname == "Ferr" { return fnFerr(args) }\n'
+    '\tif fname == "Ftick" { return fnFtick(args) }\n'
+    '\tif fname == "Fclock" { return fnFclock(args) }\n'
+    '\tif fname == "Fput" { return fnFput(args) }\n'
+    '\tif fname == "Fcat" { return fnFcat(args) }\n'
+    '\tif fname == "Fnl" { return fnFnl(args) }\n'
+    '\tif fname == "Fj2s" { return fnFj2s(args) }\n'
+    '\tif fname == "Fadd" { return fnFadd(args) }\n'
+    '\tif fname == "Fsub" { return fnFsub(args) }\n'
+    '\tif fname == "Fmul" { return fnFmul(args) }\n'
+    '\tif fname == "Fdiv" { return fnFdiv(args) }\n'
+    '\tif fname == "Fgt" { return fnFgt(args) }\n'
+    '\tif fname == "Fge" { return fnFge(args) }\n'
+    '\tif fname == "Fjeq" { return fnFjeq(args) }\n'
+    '\tif fname == "Fdeep" { return fnFdeep(args) }\n'
+    '\tif fname == "Fiset" { return fnFiset(args) }\n'
+)
+
+GO_TERM_BLOCK = r'''// ---------- Lox-рантайм (--input term/none; порт C lox_rt_fn/term_parser) ----------
+func oeq(a, b *Node) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil || a.kind != b.kind || a.name != b.name {
+		return false
+	}
+	if a.kind == 's' {
+		return true
+	}
+	return teq(a.sub, b.sub)
+}
+
+var extrns = []string{"Ferr", "Ftick", "Fclock", "Fput", "Fcat", "Fnl", "Fj2s", "Fadd", "Fsub", "Fmul", "Fdiv", "Fgt", "Fge", "Fjeq", "Fdeep", "Fiset"}
+
+func loxrtStr(t *Node) string {
+	if t != nil && t.kind == 's' {
+		return t.name
+	}
+	return ""
+}
+
+func loxrtStrtod(s string) float64 {
+	i := 0
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\v' || s[i] == '\f') {
+		i++
+	}
+	start := i
+	if i < len(s) && (s[i] == '+' || s[i] == '-') {
+		i++
+	}
+	rest := s[i:]
+	lowerHas := func(p string) bool {
+		if len(rest) < len(p) {
+			return false
+		}
+		for j := 0; j < len(p); j++ {
+			c := rest[j]
+			if 'A' <= c && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != p[j] {
+				return false
+			}
+		}
+		return true
+	}
+	if lowerHas("inf") {
+		if start < len(s) && s[start] == '-' {
+			return math.Inf(-1)
+		}
+		return math.Inf(1)
+	}
+	if lowerHas("nan") {
+		v := math.NaN()
+		if start < len(s) && s[start] == '-' {
+			v = math.Copysign(v, -1)
+		}
+		return v
+	}
+	digits := false
+	for i < len(s) && '0' <= s[i] && s[i] <= '9' {
+		i++
+		digits = true
+	}
+	if i < len(s) && s[i] == '.' {
+		i++
+		for i < len(s) && '0' <= s[i] && s[i] <= '9' {
+			i++
+			digits = true
+		}
+	}
+	if !digits {
+		return 0
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		j := i + 1
+		if j < len(s) && (s[j] == '+' || s[j] == '-') {
+			j++
+		}
+		k := j
+		for k < len(s) && '0' <= s[k] && s[k] <= '9' {
+			k++
+		}
+		if k > j {
+			i = k
+		}
+	}
+	v, _ := strconv.ParseFloat(s[start:i], 64)
+	return v
+}
+
+func loxrtNum(t *Node) float64 {
+	s := loxrtStr(t)
+	if len(s) > 0 && s[0] == '#' {
+		s = s[1:]
+	}
+	return loxrtStrtod(s)
+}
+
+func loxrtAtom(s string) *Node {
+	return mk('s', s, nil)
+}
+
+func loxrtBool(v bool) *Node {
+	if v {
+		return mk('b', "", loxrtAtom("bt"))
+	}
+	return mk('b', "", loxrtAtom("bf"))
+}
+
+func loxrtNumAtom(d float64) *Node {
+	return loxrtAtom("#" + strconv.FormatFloat(d, 'g', 17, 64))
+}
+
+func fnFput(a *Node) *Node {
+	fmt.Fprint(os.Stdout, loxrtStr(a))
+	return loxrtAtom("ok")
+}
+
+func fnFnl(a *Node) *Node {
+	return loxrtAtom("\n")
+}
+
+func fnFerr(a *Node) *Node {
+	msg := loxrtStr(a)
+	lns := "#0"
+	if a != nil && a.sib != nil {
+		lns = loxrtStr(a.sib)
+	}
+	if len(lns) > 0 && lns[0] == '#' {
+		lns = lns[1:]
+	}
+	ln := atoiGo(lns)
+	fmt.Fprintf(os.Stderr, "%s\n[line %d]\n", msg, ln)
+	os.Exit(70)
+	return nil
+}
+
+var loxTick int64
+
+func fnFtick(a *Node) *Node {
+	loxTick++
+	return loxrtAtom("#t" + strconv.FormatInt(loxTick, 10))
+}
+
+func fnFclock(a *Node) *Node {
+	ts := time.Now()
+	return loxrtNumAtom(float64(ts.Unix()) + float64(ts.Nanosecond())/1e9)
+}
+
+func fnFcat(a *Node) *Node {
+	var buf []byte
+	for x := a; x != nil; x = x.sib {
+		buf = append(buf, loxrtStr(x)...)
+	}
+	return loxrtAtom(string(buf))
+}
+
+func loxrtFmtJava(d float64) string {
+	if math.IsNaN(d) {
+		return "NaN"
+	}
+	if math.IsInf(d, 1) {
+		return "Infinity"
+	}
+	if math.IsInf(d, -1) {
+		return "-Infinity"
+	}
+	neg := math.Signbit(d)
+	if d == 0 {
+		if neg {
+			return "-0"
+		}
+		return "0"
+	}
+	av := d
+	if neg {
+		av = -d
+	}
+	/* кратчайшие round-trip цифры: %.0e .. %.16e, первая округляющаяся обратно */
+	sci := ""
+	for prec := 0; prec <= 16; prec++ {
+		sci = strconv.FormatFloat(av, 'e', prec, 64)
+		if v, _ := strconv.ParseFloat(sci, 64); v == av {
+			break
+		}
+	}
+	var dig []byte
+	k := 0
+	for i := 0; i < len(sci); i++ {
+		c := sci[i]
+		if c == 'e' {
+			k = atoiGo(sci[i+1:])
+			break
+		}
+		if c != '.' {
+			dig = append(dig, c)
+		}
+	}
+	for len(dig) > 1 && dig[len(dig)-1] == '0' {
+		dig = dig[:len(dig)-1]
+	}
+	nd := len(dig)
+	var b []byte
+	if neg {
+		b = append(b, '-')
+	}
+	if k >= -3 && k < 7 {
+		if k < 0 {
+			b = append(b, "0."...)
+			for i := 0; i < -k-1; i++ {
+				b = append(b, '0')
+			}
+			b = append(b, dig...)
+		} else if k >= nd-1 {
+			b = append(b, dig...)
+			for i := 0; i < k-(nd-1); i++ {
+				b = append(b, '0')
+			}
+			b = append(b, ".0"...)
+		} else {
+			b = append(b, dig[:k+1]...)
+			b = append(b, '.')
+			b = append(b, dig[k+1:]...)
+		}
+	} else {
+		b = append(b, dig[0], '.')
+		if nd > 1 {
+			b = append(b, dig[1:]...)
+		} else {
+			b = append(b, '0')
+		}
+		b = append(b, 'E')
+		b = append(b, strconv.Itoa(k)...)
+	}
+	out := string(b)
+	if len(out) >= 2 && out[len(out)-2] == '.' && out[len(out)-1] == '0' &&
+		bytes.IndexByte([]byte(out), 'E') < 0 {
+		out = out[:len(out)-2]
+	}
+	return out
+}
+
+func fnFj2s(a *Node) *Node {
+	return loxrtAtom(loxrtFmtJava(loxrtNum(a)))
+}
+
+func loxrtNext(a *Node) *Node {
+	if a == nil {
+		return nil
+	}
+	return a.sib
+}
+
+func fnFadd(a *Node) *Node { return loxrtNumAtom(loxrtNum(a) + loxrtNum(loxrtNext(a))) }
+func fnFsub(a *Node) *Node { return loxrtNumAtom(loxrtNum(a) - loxrtNum(loxrtNext(a))) }
+func fnFmul(a *Node) *Node { return loxrtNumAtom(loxrtNum(a) * loxrtNum(loxrtNext(a))) }
+func fnFdiv(a *Node) *Node { return loxrtNumAtom(loxrtNum(a) / loxrtNum(loxrtNext(a))) }
+func fnFgt(a *Node) *Node  { return loxrtBool(loxrtNum(a) > loxrtNum(loxrtNext(a))) }
+func fnFge(a *Node) *Node  { return loxrtBool(loxrtNum(a) >= loxrtNum(loxrtNext(a))) }
+
+func fnFjeq(a *Node) *Node {
+	return loxrtBool(math.Float64bits(loxrtNum(a)) == math.Float64bits(loxrtNum(loxrtNext(a))))
+}
+
+func loxrtDeep(a, b *Node) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil || a.kind != b.kind {
+		return false
+	}
+	if a.kind == 's' {
+		return a.name == b.name
+	}
+	ah, bh := a.sub, b.sub
+	if ah != nil && bh != nil && ah.kind == 's' && bh.kind == 's' &&
+		ah.name != "" && bh.name != "" && ah.name == bh.name {
+		if ah.name == "iv" {
+			/* identity инстанса = его id */
+			ai, bi := ah.sib, bh.sib
+			if ai == nil || bi == nil {
+				return ai == bi
+			}
+			if ai.kind != bi.kind {
+				return false
+			}
+			return ai.name == bi.name
+		}
+		if ah.name == "fv" {
+			/* identity функции = uid (6-й след.) */
+			au, bu := ah, bh
+			for i := 0; i < 6 && au != nil; i++ {
+				au = au.sib
+			}
+			for i := 0; i < 6 && bu != nil; i++ {
+				bu = bu.sib
+			}
+			if au == nil || bu == nil {
+				return au == bu
+			}
+			if au.kind != bu.kind {
+				return false
+			}
+			return au.name == bu.name
+		}
+	}
+	return loxrtDeepChain(ah, bh)
+}
+
+func loxrtDeepChain(a, b *Node) bool {
+	for a != nil && b != nil {
+		if !loxrtDeep(a, b) {
+			return false
+		}
+		a = a.sib
+		b = b.sib
+	}
+	return a == b
+}
+
+func fnFdeep(a *Node) *Node {
+	return loxrtBool(loxrtDeep(a, loxrtNext(a)))
+}
+
+func fnFiset(a *Node) *Node {
+	/* a = iv nm val state; iv=(iv id (flds) cls), поле = (bd nm val) */
+	iv := a
+	var nm, val, state *Node
+	if a != nil {
+		nm = a.sib
+	}
+	if nm != nil {
+		val = nm.sib
+	}
+	if val != nil {
+		state = val.sib
+	}
+	if iv != nil && iv.kind == 'b' && iv.sub != nil && iv.sub.sib != nil && iv.sub.sib.sib != nil {
+		flds := iv.sub.sib.sib
+		want := loxrtStr(nm)
+		for bd := flds.sub; bd != nil; bd = bd.sib {
+			if bd.kind != 'b' || bd.sub == nil || bd.sub.sib == nil {
+				continue
+			}
+			have := loxrtStr(bd.sub.sib)
+			if have == want {
+				var nv *Node
+				if val != nil {
+					nv = mk(val.kind, val.name, val.sub)
+				}
+				bd.sub.sib.sib = nv
+				return state
+			}
+		}
+		bd := mk('b', "", nil)
+		bhead := mk('s', "bd", nil)
+		nmn := mk('s', want, nil)
+		var nv *Node
+		if val != nil {
+			nv = mk(val.kind, val.name, val.sub)
+		}
+		bhead.sib = nmn
+		nmn.sib = nv
+		bd.sub = bhead
+		bd.sib = flds.sub
+		flds.sub = bd
+	}
+	return state
+}
+
+/* ---------- парсер Refal-терма (--input term; порт C) ---------- */
+var tpB []byte
+var tpI int
+
+func tpAt() byte {
+	if tpI < len(tpB) {
+		return tpB[tpI]
+	}
+	return 0
+}
+
+func tpSkip() {
+	for tpI < len(tpB) {
+		c := tpB[tpI]
+		if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+			tpI++
+		} else {
+			break
+		}
+	}
+}
+
+func parseSeq() *Node {
+	var head, last *Node
+	for {
+		tpSkip()
+		c := tpAt()
+		if c == 0 || c == ')' {
+			break
+		}
+		o := parseObj()
+		if last != nil {
+			last.sib = o
+		} else {
+			head = o
+		}
+		last = o
+	}
+	return head
+}
+
+func parseObj() *Node {
+	tpSkip()
+	if tpAt() == '(' {
+		tpI++
+		sub := parseSeq()
+		if tpAt() == ')' {
+			tpI++
+		}
+		return mk('b', "", sub)
+	}
+	if tpAt() == '\'' || tpAt() == '"' { /* строковый атом */
+		q := tpB[tpI]
+		tpI++
+		var buf []byte
+		for tpI < len(tpB) && tpB[tpI] != q {
+			if q == '"' && tpB[tpI] == '\\' && tpI+1 < len(tpB) {
+				tpI++
+				e := tpB[tpI]
+				switch e {
+				case 'n':
+					buf = append(buf, '\n')
+				case 't':
+					buf = append(buf, '\t')
+				case 'r':
+					buf = append(buf, '\r')
+				default:
+					buf = append(buf, e)
+				}
+				tpI++
+			} else {
+				buf = append(buf, tpB[tpI])
+				tpI++
+			}
+		}
+		if tpAt() == q {
+			tpI++
+		}
+		return mk('s', string(buf), nil)
+	}
+	start := tpI /* незакавыченный атом */
+	for tpI < len(tpB) {
+		c := tpB[tpI]
+		if c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
+			c == '(' || c == ')' || c == '\'' || c == '"' {
+			break
+		}
+		tpI++
+	}
+	return mk('s', string(tpB[start:tpI]), nil)
+}
+
+'''
+
+def _go_input_fill(code, input_mode):
+    """Раскрывает term/none-плейсхолдеры Go-шаблонов. Для xml — прежний код
+    байт-в-байт; для term/none — anyobj-семантика + Lox-рантайм (как в C)."""
+    if input_mode == "xml":
+        return (code.replace("%%GOIMPORTS%%", "")
+                    .replace("%%TERMBLOCK%%", "")
+                    .replace("%%LOXDISPATCH%%", "")
+                    .replace("%%FOREIGNGUARD%%", "\t\t\t\tgr := runFn(g.fn, ga)")
+                    .replace("%%FOREIGNTAIL%%", "\t\t\t\tf = cl.target")
+                    .replace("%%SVARKIND%%", "if v.kind != 's' {\n\t\t\t\treturn false\n\t\t\t}")
+                    .replace("%%SVARREPEAT%%", "bs[p.bind].name != v.name")
+                    .replace("%%INPUTOPEN%%", _GO_XML_OPEN)
+                    .replace("%%INPUTARGS%%", _GO_XML_ARGS))
+    open_block = _GO_TERM_OPEN if input_mode == "term" else "\targs := os.Args"
+    args_block = ("\t\ttpB = fbuf\n\t\ttpI = 0\n\t\tfargs := parseSeq()"
+                  if input_mode == "term" else "\t\tvar fargs *Node")
+    return (code.replace("%%GOIMPORTS%%", '\t"math"\n\t"strconv"\n')
+                .replace("%%TERMBLOCK%%", GO_TERM_BLOCK)
+                .replace("%%LOXDISPATCH%%", _LOX_DISPATCH)
+                .replace("%%FOREIGNGUARD%%", "\t\t\t\tvar gr *Node\n\t\t\t\tif g.fn < 0 {\n\t\t\t\t\tgr = callFn(extrns[-1-g.fn], ga)\n\t\t\t\t} else {\n\t\t\t\t\tgr = runFn(g.fn, ga)\n\t\t\t\t}")
+                .replace("%%FOREIGNTAIL%%", "\t\t\t\tif cl.target < 0 {\n\t\t\t\t\treturn callFn(extrns[-1-cl.target], na)\n\t\t\t\t}\n\t\t\t\tf = cl.target")
+                .replace("%%SVARKIND%%", "// s-var: любой один объект")
+                .replace("%%SVARREPEAT%%", "!oeq(bs[p.bind], v)")
+                .replace("%%INPUTOPEN%%", open_block)
+                .replace("%%INPUTARGS%%", args_block))
+
+
 def emit_go(src_name, funcs, entry, style, input_mode="xml"):
     """S1: generic Go-программа (--target go всегда generic; sewn/fusion нет).
 
-    Поддерживается только --input xml (term/none — Lox-рантайм — позже).
+    Поддерживаются --input xml|term|none (term/none — anyobj + Lox-рантайм, как в C).
     Таблицы PATS/BUILDS и клаузы сериализуются из того же prep, что emit_c.
     """
-    if input_mode != "xml":
-        raise SystemExit("--target go: поддерживается только --input xml (S1)")
     g = Gen()
-    g.elem = True
+    g.elem = (input_mode == "xml")
     fn_bodies, _all_names = _compile_clauses(g, funcs)
     fname_ix = {name: i for i, (name, _, _) in enumerate(fn_bodies)}
+
+    def fn_ix(nm):
+        if nm in fname_ix:
+            return fname_ix[nm]
+        if input_mode != "xml" and nm in _GO_EXT_IX:
+            return -1 - _GO_EXT_IX[nm]
+        raise SystemExit("хвостовой вызов неизвестной функции %s" % nm)
 
     pat_lines = []
     for t in g.pats:
@@ -2718,7 +3247,7 @@ def emit_go(src_name, funcs, entry, style, input_mode="xml"):
 
     def guards_str(gs):
         return "[]guardCall{" + ", ".join(
-            "{%d, %d, %d}" % (fname_ix[gn], garg, gp) for gn, garg, gp in gs) + "}"
+            "{%d, %d, %d}" % (fn_ix(gn), garg, gp) for gn, garg, gp in gs) + "}"
 
     fn_lines = []
     for name, _cname, compiled in fn_bodies:
@@ -2726,16 +3255,12 @@ def emit_go(src_name, funcs, entry, style, input_mode="xml"):
         for cl in compiled:
             if cl[0] == "tail":
                 _, pstart, fname, astart, nbinds = cl
-                if fname not in fname_ix:
-                    raise SystemExit("хвостовой вызов неизвестной функции %s" % fname)
                 cls.append("{0, %d, nil, %d, %d, %d}"
-                           % (pstart, fname_ix[fname], astart, nbinds))
+                           % (pstart, fn_ix(fname), astart, nbinds))
             elif cl[0] == "gtail":
                 _, pstart, gs, fname, astart, nbinds = cl
-                if fname not in fname_ix:
-                    raise SystemExit("хвостовой вызов неизвестной функции %s" % fname)
                 cls.append("{1, %d, %s, %d, %d, %d}"
-                           % (pstart, guards_str(gs), fname_ix[fname], astart, nbinds))
+                           % (pstart, guards_str(gs), fn_ix(fname), astart, nbinds))
             elif cl[0] == "build":
                 _, pstart, bstart, nbinds = cl
                 cls.append("{2, %d, nil, -1, %d, %d}" % (pstart, bstart, nbinds))
@@ -2751,7 +3276,7 @@ def emit_go(src_name, funcs, entry, style, input_mode="xml"):
                       .replace("%%CONSTSUB%%", ", ".join(str(x) for x in g.constants) or "0")
                       .replace("%%ENTRYIDX%%", str(fname_ix[entry]))
                       .replace("%%STYLEDOC%%", "true" if style == "doc" else "false"))
-    return code
+    return _go_input_fill(code, input_mode)
 
 
 GO_SEWN_RUNTIME = r'''// refal2Go S2b (sewn): runtime mirror of C run_fn emission (fusion).
@@ -2763,7 +3288,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"time"
+%%GOIMPORTS%%	"time"
 )
 
 type Node struct {
@@ -2907,7 +3432,7 @@ func teq(a, b *Node) bool {
 	return a == b
 }
 
-func mlist(i int, v *Node, bs, be []*Node) bool {
+%%TERMBLOCK%%func mlist(i int, v *Node, bs, be []*Node) bool {
 	for {
 		p := pats[i]
 		if p.typ == P_END {
@@ -2951,13 +3476,11 @@ func mlist(i int, v *Node, bs, be []*Node) bool {
 				return false
 			}
 		case P_SVAR:
-			if v.kind != 's' {
-				return false
-			}
+			%%SVARKIND%%
 			if be[p.bind] == unbound {
 				bs[p.bind] = v
 				be[p.bind] = v.sib
-			} else if bs[p.bind].name != v.name {
+			} else if %%SVARREPEAT%% {
 				return false
 			}
 		case P_ELEM:
@@ -3089,7 +3612,7 @@ func init() {
 }
 
 func callFn(fname string, args *Node) *Node {
-	ix, ok := fnByName[fname]
+%%LOXDISPATCH%%	ix, ok := fnByName[fname]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "нет функции %s\n", fname)
 		os.Exit(2)
@@ -3350,20 +3873,7 @@ func atoiGo(s string) int {
 }
 
 func runMain() int {
-	args := os.Args
-	if len(args) < 2 {
-		fmt.Fprintf(os.Stderr, "usage: %s input.xml [--bench [reps]]\n", args[0])
-		return 1
-	}
-	fbuf, err := os.ReadFile(args[1])
-	if err != nil {
-		if os.IsNotExist(err) {
-			fmt.Fprintf(os.Stderr, "%s: No such file or directory\n", args[1])
-		} else {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", args[1], err)
-		}
-		return 1
-	}
+%%INPUTOPEN%%
 	arena = make([]Node, 1<<22)
 	buildConsts()
 
@@ -3385,15 +3895,7 @@ func runMain() int {
 		nMk = 0
 		arenaI = 0
 		buildConsts()
-		p := &xmlParser{b: fbuf}
-		root := p.parseElem()
-		var fargs *Node
-		if styleDoc {
-			root.sib = nil
-			fargs = root
-		} else {
-			fargs = root.sub.sib
-		}
+%%INPUTARGS%%
 		res := runFn(entryIdx, fargs)
 		dt := time.Since(t0).Seconds()
 		sum += dt
@@ -3425,7 +3927,7 @@ func main() {
 '''
 # ---- refal2Go (S2a spike): sewn-Go без fusion (emit_match_st/emit_build_st порты) ----
 
-def _emit_match_go(g, pstart, fail, depth):
+def _emit_match_go(g, pstart, fail, depth, anyobj=False):
     """Прямой Go-код сопоставления списка pstart с цепочкой v<depth> (xml-режим)."""
     out, i = [], pstart
     v = "v%d" % depth
@@ -3436,10 +3938,17 @@ def _emit_match_go(g, pstart, fail, depth):
                        % (v, v, v, i, fail))
             out.append("%s = %s.sib" % (v, v))
         elif typ == "SVAR":
-            out.append("if %s == nil || %s.kind != 's' { goto %s }" % (v, v, fail))
-            out.append("if be[%d] == unbound { bs[%d] = %s; be[%d] = %s.sib } "
-                       "else if bs[%d].name != %s.name { goto %s }"
-                       % (bind, bind, v, bind, v, bind, v, fail))
+            if anyobj:
+                # --input term/none: s-переменная = любой один объект (атом|скобка)
+                out.append("if %s == nil { goto %s }" % (v, fail))
+                out.append("if be[%d] == unbound { bs[%d] = %s; be[%d] = %s.sib } "
+                           "else if !oeq(bs[%d], %s) { goto %s }"
+                           % (bind, bind, v, bind, v, bind, v, fail))
+            else:
+                out.append("if %s == nil || %s.kind != 's' { goto %s }" % (v, v, fail))
+                out.append("if be[%d] == unbound { bs[%d] = %s; be[%d] = %s.sib } "
+                           "else if bs[%d].name != %s.name { goto %s }"
+                           % (bind, bind, v, bind, v, bind, v, fail))
             out.append("%s = %s.sib" % (v, v))
         elif typ == "EVAR":
             out.append("if be[%d] == unbound { bs[%d] = %s; be[%d] = nil } "
@@ -3464,12 +3973,12 @@ def _emit_match_go(g, pstart, fail, depth):
             out.append("if tg%d != pats[%d].name { goto %s }" % (depth, i, fail))
             out.append("{")
             out.append("%s := %s" % (wn, wa))
-            out.extend(_emit_match_go(g, bind, fail, depth + 1))
+            out.extend(_emit_match_go(g, bind, fail, depth + 1, anyobj))
             out.append("if %s != nil { goto %s }" % (wn, fail))
             out.append("}")
             out.append("{")
             out.append("%s := %s" % (wn, wk))
-            out.extend(_emit_match_go(g, sub, fail, depth + 1))
+            out.extend(_emit_match_go(g, sub, fail, depth + 1, anyobj))
             out.append("if %s != nil { goto %s }" % (wn, fail))
             out.append("}")
             out.append("}")
@@ -3484,7 +3993,7 @@ def _emit_match_go(g, pstart, fail, depth):
             out.append("if %s.kind != 'b' { goto %s }" % (v, fail))
             out.append("{")
             out.append("%s := %s.sub" % (w, v))
-            out.extend(_emit_match_go(g, sub, fail, depth + 1))
+            out.extend(_emit_match_go(g, sub, fail, depth + 1, anyobj))
             out.append("if %s != nil { goto %s }" % (w, fail))
             out.append("}")
             out.append("%s = %s" % (v, sv))
@@ -3494,7 +4003,7 @@ def _emit_match_go(g, pstart, fail, depth):
     return out
 
 
-def _emit_build_go(g, bstart, h, p, depth, known_fns):
+def _emit_build_go(g, bstart, h, p, depth, known_fns, anyobj=False):
     """Прямой Go-код сборки списка bstart в цепочку (h, p); tail=nil (как в C)."""
     out, i = [], bstart
     while g.builds[i][0] != "END":
@@ -3504,7 +4013,10 @@ def _emit_build_go(g, bstart, h, p, depth, known_fns):
         if typ == "ATOM":
             out.append("{ t := mk('s', builds[%d].name, nil); %s }" % (i, app))
         elif typ == "SVAR":
-            out.append("{ t := mk('s', bs[%d].name, nil); %s }" % (bind, app))
+            if anyobj:
+                out.append("{ t := shellCopy(bs[%d]); %s }" % (bind, app))
+            else:
+                out.append("{ t := mk('s', bs[%d].name, nil); %s }" % (bind, app))
         elif typ == "CONST":
             out.append("{ t := shellCopy(consts[%d]); %s }" % (bind, app))
         elif typ == "ELEM":
@@ -3513,8 +4025,8 @@ def _emit_build_go(g, bstart, h, p, depth, known_fns):
             out.append("{")
             out.append("var %s, %s, %s, %s *Node" % (ha, pa, hk, pk))
             out.append("_ = %s; _ = %s" % (pa, pk))
-            out.extend(_emit_build_go(g, bind, ha, pa, depth + 1, known_fns))
-            out.extend(_emit_build_go(g, sub, hk, pk, depth + 1, known_fns))
+            out.extend(_emit_build_go(g, bind, ha, pa, depth + 1, known_fns, anyobj))
+            out.extend(_emit_build_go(g, sub, hk, pk, depth + 1, known_fns, anyobj))
             out.append("t := mk('e', builds[%d].name, %s); t.fwd = %s" % (i, ha, hk))
             out.append(app)
             out.append("}")
@@ -3523,7 +4035,7 @@ def _emit_build_go(g, bstart, h, p, depth, known_fns):
             out.append("{")
             out.append("var %s, %s *Node" % (hn, pn))
             out.append("_ = %s" % pn)
-            out.extend(_emit_build_go(g, sub, hn, pn, depth + 1, known_fns))
+            out.extend(_emit_build_go(g, sub, hn, pn, depth + 1, known_fns, anyobj))
             out.append('t := mk(\'b\', "", %s)' % hn)
             out.append(app)
             out.append("}")
@@ -3535,7 +4047,7 @@ def _emit_build_go(g, bstart, h, p, depth, known_fns):
                 else:
                     call = "callFn(%s, %s)" % (_go_str(name), an)
                 pro = ["{", "var %s, %s *Node" % (an, ap), "_ = %s" % ap]
-                pro += _emit_build_go(g, sub, an, ap, depth + 1, known_fns)
+                pro += _emit_build_go(g, sub, an, ap, depth + 1, known_fns, anyobj)
                 segexpr, endexpr = call, "nil"
             else:
                 pro = ["{"]
@@ -3575,7 +4087,7 @@ def _emit_build_go(g, bstart, h, p, depth, known_fns):
     return out
 
 
-def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl, fuse_ctx=None):
+def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl, fuse_ctx=None, anyobj=False):
     """Полный «сшитый» блок слога прямым Go-кодом (S2a: без fusion) или None."""
     if not stitchable_pats(g, cl[1]):
         return None
@@ -3592,14 +4104,14 @@ def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl, fuse_ctx=None):
     L.append("for j := 0; j < %d; j++ { be[j] = unbound }" % nbinds)
     L.append("{")
     L.append("v0 := a")
-    L.extend(_emit_match_go(g, pstart, fail, 0))
-    if fuse_ctx is not None and getattr(g, "fuse", False):
+    L.extend(_emit_match_go(g, pstart, fail, 0, anyobj))
+    if fuse_ctx is not None and not anyobj and getattr(g, "fuse", False):
         for _stages in _f_fuse_attempts_go(g, cl, fname_ix, lbl, fuse_ctx):
             L.extend(_f_emit_attempt_go(g, _stages, lbl, fname, fname_ix))
     L.append("{")
     L.append("var h, p *Node")
     L.append("_ = p")
-    L.extend(_emit_build_go(g, bstart, "h", "p", 0, fname_ix))
+    L.extend(_emit_build_go(g, bstart, "h", "p", 0, fname_ix, anyobj))
     if cl[0] == "build":
         L.append("return h")
     elif target == fname:
@@ -3615,7 +4127,7 @@ def _stitch_clause_go(g, cl, fname, nbinds, fname_ix, lbl, fuse_ctx=None):
     return "\n".join(L)
 
 
-def _generic_clause_go(cl, fname, fname_ix, nbinds):
+def _generic_clause_go(cl, fname, fname_ix, nbinds, extrns=()):
     """Generic-стиль блок слога (для guard-клауз): mlist/blist, как в C-sewn."""
     if cl[0] in ("tail", "gtail"):
         if cl[0] == "tail":
@@ -3638,16 +4150,22 @@ def _generic_clause_go(cl, fname, fname_ix, nbinds):
     L.append("if mlist(%d, a, bs[:], be[:]) {" % pstart)
     opens += 1
     for i, (gn, garg, gpat) in enumerate(gs):
-        if gn not in fname_ix:
+        if gn in extrns:
+            gcall = "callFn(%s, ga%d)" % (_go_str(gn), i)
+        elif gn in fname_ix:
+            gcall = "runFn(%d, ga%d)" % (fname_ix[gn], i)
+        else:
             raise SystemExit("хвостовой вызов неизвестной функции %s" % gn)
         L.append("ga%d := blist(%d, bs[:], be[:], nil)" % (i, garg))
-        L.append("gr%d := runFn(%d, ga%d)" % (i, fname_ix[gn], i))
+        L.append("gr%d := %s" % (i, gcall))
         L.append("if mlist(%d, gr%d, bs[:], be[:]) {" % (gpat, i))
         opens += 1
     if cl[0] in ("tail", "gtail"):
         if tname == fname:
             L.append("a = blist(%d, bs[:], be[:], nil)" % astart)
             L.append("continue")
+        elif tname in extrns:
+            L.append("return callFn(%s, blist(%d, bs[:], be[:], nil))" % (_go_str(tname), astart))
         else:
             if tname not in fname_ix:
                 raise SystemExit("хвостовой вызов неизвестной функции %s" % tname)
@@ -4005,15 +4523,14 @@ def _f_fuse_attempts_go(g, cl, fname_ix, lbl, by_name):
 
 
 def emit_go_sewn(src_name, funcs, entry, style, input_mode="xml"):
-    """S2a: sewn Go-программа (прямой код, без fusion); только --input xml."""
-    if input_mode != "xml":
-        raise SystemExit("--target go (sewn): поддерживается только --input xml (S2a)")
+    """S2b: sewn Go-программа (прямой код + fusion); term/none — без fusion, как в C."""
     g = Gen()
-    g.elem = True
-    g.fuse = not __import__("os").environ.get("REFAL2C_NOFUSE")
+    g.elem = (input_mode == "xml")
+    g.fuse = g.elem and not __import__("os").environ.get("REFAL2C_NOFUSE")
     fn_bodies, _all_names = _compile_clauses(g, funcs)
     fname_ix = {name: i for i, (name, _, _) in enumerate(fn_bodies)}
     by_name = {name: compiled for name, _, compiled in fn_bodies}
+    extrns = _GO_EXT_IX if input_mode != "xml" else ()
 
     pat_lines = []
     for t in g.pats:
@@ -4036,12 +4553,12 @@ def emit_go_sewn(src_name, funcs, entry, style, input_mode="xml"):
         for cl in compiled:
             nbinds = max(cl[-1], 1)
             if cl[0] in ("tail", "build"):
-                st = _stitch_clause_go(g, cl, name, nbinds, fname_ix, lbl, fuse_ctx=by_name)
+                st = _stitch_clause_go(g, cl, name, nbinds, fname_ix, lbl, fuse_ctx=by_name, anyobj=(input_mode != "xml"))
                 if st is not None:
                     lbl += 1
                     lines.append(st)
                     continue
-            lines.extend(_generic_clause_go(cl, name, fname_ix, nbinds))
+            lines.extend(_generic_clause_go(cl, name, fname_ix, nbinds, extrns))
         lines.append('\tfmt.Fprintf(os.Stderr, "%s: ни один слог не подошёл\\n", '
                      + _go_str(name) + ')')
         lines.append("\tos.Exit(3)")
@@ -4057,7 +4574,7 @@ def emit_go_sewn(src_name, funcs, entry, style, input_mode="xml"):
                           .replace("%%NEXTFN%%", "\tnextFn: ;" if has_foreign else "")
                           .replace("%%ENTRYIDX%%", str(fname_ix[entry]))
                           .replace("%%STYLEDOC%%", "true" if style == "doc" else "false"))
-    return code
+    return _go_input_fill(code, input_mode)
 
 
 def collect_atoms(item):

@@ -56,7 +56,7 @@ jobs:
           go-version: "1.24"
           cache: false
 
-      - name: "Go-таргет: sewn golden-1000 nodes == 202331 + generic nodes == 487483"
+      - name: "Go-таргет: sewn golden-1000 nodes == 202331 + generic nodes == 487483 + Lox term/none smoke"
         # --target go (sewn S2b по умолчанию; --generic — S1) детерминирован
         # (PYTHONHASHSEED-независим); sewn-Go обязан давать те же выходы,
         # что C-sewn, а его nodes == 202331 (fusion повторяет C-sewn точно);
@@ -76,6 +76,37 @@ jobs:
           REFAL2C_STATS=1 "$RUNNER_TEMP/gen_r2_go_gen" bench/nodes/rand_201s.xml \
             > /dev/null 2> "$RUNNER_TEMP/go_gen.stats"
           grep -q "nodes=487483" "$RUNNER_TEMP/go_gen.stats"
+          # Lox smoke: --target go --input term|none против C на фикстурах
+          # bench/refal2c/loxsmoke (интерпретатор lox_eval, Кейс C; term1 —
+          # классы/замыкания/цикл, term2 — runtime-ошибка exit 70,
+          # none1 — sew_lox-остаток). Полный сьют — локальный гейт спайка.
+          LS=bench/refal2c/loxsmoke
+          python3 bench/refal2c/refal2c.py $LS/lox_eval.ref --entry Go --input term > "$RUNNER_TEMP/lox_c.c"
+          gcc -O2 -o "$RUNNER_TEMP/lox_c" "$RUNNER_TEMP/lox_c.c" -lpthread -lm
+          python3 bench/refal2c/refal2c.py $LS/lox_eval.ref --entry Go --input term --target go > "$RUNNER_TEMP/lox_go.go"
+          go build -o "$RUNNER_TEMP/lox_go" "$RUNNER_TEMP/lox_go.go"
+          python3 bench/refal2c/refal2c.py $LS/lox_eval.ref --entry Go --input term --target go --generic > "$RUNNER_TEMP/lox_gogo.go"
+          go build -o "$RUNNER_TEMP/lox_gogo" "$RUNNER_TEMP/lox_gogo.go"
+          for t in term1 term2; do
+            rc_c=0; "$RUNNER_TEMP/lox_c" $LS/$t.ast > "$RUNNER_TEMP/$t.c.out" 2> "$RUNNER_TEMP/$t.c.err" || rc_c=$?
+            rc_go=0; "$RUNNER_TEMP/lox_go" $LS/$t.ast > "$RUNNER_TEMP/$t.go.out" 2> "$RUNNER_TEMP/$t.go.err" || rc_go=$?
+            rc_gogo=0; "$RUNNER_TEMP/lox_gogo" $LS/$t.ast > "$RUNNER_TEMP/$t.gogo.out" 2> "$RUNNER_TEMP/$t.gogo.err" || rc_gogo=$?
+            cmp "$RUNNER_TEMP/$t.c.out" "$RUNNER_TEMP/$t.go.out"
+            cmp "$RUNNER_TEMP/$t.c.err" "$RUNNER_TEMP/$t.go.err"
+            [ "$rc_c" = "$rc_go" ]
+            cmp "$RUNNER_TEMP/$t.c.out" "$RUNNER_TEMP/$t.gogo.out"
+            cmp "$RUNNER_TEMP/$t.c.err" "$RUNNER_TEMP/$t.gogo.err"
+            [ "$rc_c" = "$rc_gogo" ]
+          done
+          python3 bench/refal2c/refal2c.py $LS/none1.ref --entry Go --input none > "$RUNNER_TEMP/none_c.c"
+          gcc -O2 -o "$RUNNER_TEMP/none_c" "$RUNNER_TEMP/none_c.c" -lpthread -lm
+          python3 bench/refal2c/refal2c.py $LS/none1.ref --entry Go --input none --target go > "$RUNNER_TEMP/none_go.go"
+          go build -o "$RUNNER_TEMP/none_go" "$RUNNER_TEMP/none_go.go"
+          rc_c=0; "$RUNNER_TEMP/none_c" /dev/null > "$RUNNER_TEMP/none.c.out" 2> "$RUNNER_TEMP/none.c.err" || rc_c=$?
+          rc_go=0; "$RUNNER_TEMP/none_go" /dev/null > "$RUNNER_TEMP/none.go.out" 2> "$RUNNER_TEMP/none.go.err" || rc_go=$?
+          cmp "$RUNNER_TEMP/none.c.out" "$RUNNER_TEMP/none.go.out"
+          cmp "$RUNNER_TEMP/none.c.err" "$RUNNER_TEMP/none.go.err"
+          [ "$rc_c" = "$rc_go" ]
 
       - name: Байт-матрица семейств 2001 (ожидается «ВСЁ СОШЛОСЬ»)
         # fam/matrix.py не ставит ненулевой exit-код при провале —

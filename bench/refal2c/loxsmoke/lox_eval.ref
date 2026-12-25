@@ -1,0 +1,522 @@
+* lox_eval.ref — модельный интерпретатор Lox (jlox-семантика), Кейс C.
+*
+* Вход (--input term): (prog (stmts)) из lox_py.py --term; дистанции резолвера
+* вшиты (s.dist, #-1 = глобаль). Вывод print — Fput-поток; runtime-ошибки —
+* Ferr «msg\n[line N]» + exit 70 (их Lox.runtimeError).
+* Значения: (n #v) (s 'txt') (nl) (bt) (bf) (fv nm (ps) (body) fid isinit)
+*           (clv nm super (meths)) (iv id fid cls); id инстанса = id кадра.
+* Состояние: (stt next ((fr fid parent (binds)) ...)); bind = (bd nm val).
+* © Корлюков Павел Николаевич (Pavel Karliukou), 2026.
+
+$ENTRY Go {
+  (prog (e.stmts)) = <Done <Run (e.stmts) #0 (stt #1 ((fr #0 #0 ((bd 'clock' (fv 'clock' () () #0 #2 <Ftick> ()))))))>>;
+}
+
+Done {
+  (done (e.st)) = ;
+  (ret s.v (e.st)) = ;
+}
+
+* ================= утверждения: Run -> (done st) | (ret val st) =================
+Run {
+  () s.fid (e.st) = (done (e.st));
+  ((se (e.x)) e.rest) s.fid (e.st) = <RunA <Ex e.x s.fid (e.st)> (e.rest) s.fid>;
+  ((sp (e.x)) e.rest) s.fid (e.st) = <RunP <Ex e.x s.fid (e.st)> (e.rest) s.fid>;
+  ((sv s.nm ()) e.rest) s.fid (e.st) = <Run (e.rest) s.fid <Def s.nm (nl) s.fid (e.st)>>;
+  ((sv s.nm (e.x)) e.rest) s.fid (e.st) = <RunV <Ex e.x s.fid (e.st)> s.nm (e.rest) s.fid>;
+  ((sb (e.body)) e.rest) s.fid (e.st) = <RunB <NFr s.fid (e.st)> (e.body) (e.rest) s.fid>;
+  ((si (e.c) (e.t) (e.e)) e.rest) s.fid (e.st) = <RunIf <Ex e.c s.fid (e.st)> (e.t) (e.e) (e.rest) s.fid>;
+  ((sw (e.c) (e.b)) e.rest) s.fid (e.st) = <Wh (e.c) (e.b) (e.rest) s.fid (e.st)>;
+  ((sf s.nm (e.ps) (e.bd)) e.rest) s.fid (e.st) = <Run (e.rest) s.fid <Def s.nm (fv s.nm (e.ps) (e.bd) s.fid #0 <Ftick> ()) s.fid <Def '<keep>' (nl) s.fid (e.st)>>>;
+  ((sr ()) e.rest) s.fid (e.st) = (ret (nl) (e.st));
+  ((sr (e.x)) e.rest) s.fid (e.st) = <RunR <Ex e.x s.fid (e.st)>>;
+  ((sc s.nm () (e.ms)) e.rest) s.fid (e.st) = <Cls2 s.nm (e.ms) (e.rest) s.fid (e.st)>;
+  ((sc s.nm ((ev s.snm s.sd s.sl)) (e.ms)) e.rest) s.fid (e.st) = <Cls1 <Ex (ev s.snm s.sd s.sl) s.fid (e.st)> s.nm (e.ms) (e.rest) s.fid s.sl>;
+}
+
+RunA {
+  (r s.v (e.st)) (e.rest) s.fid = <Run (e.rest) s.fid (e.st)>;
+}
+
+RunP {
+  (r s.v (e.st)) (e.rest) s.fid = <Run (e.rest) s.fid <PutLn s.v (e.st)>>;
+}
+
+PutLn {
+  s.v (e.st) = <P2 <Fput <Fcat <Strfy s.v> <Fnl>>> (e.st)>;
+}
+
+P2 {
+  s.ig (e.st) = (e.st);
+}
+
+RunV {
+  (r s.v (e.st)) s.nm (e.rest) s.fid = <Run (e.rest) s.fid <Def s.nm s.v s.fid (e.st)>>;
+}
+
+RunR {
+  (r s.v (e.st)) = (ret s.v (e.st));
+}
+
+RunIf {
+  (r (nl) (e.st)) (e.t) () (e.rest) s.fid = <Run (e.rest) s.fid (e.st)>;
+  (r (bf) (e.st)) (e.t) () (e.rest) s.fid = <Run (e.rest) s.fid (e.st)>;
+  (r (nl) (e.st)) (e.t) (e.e) (e.rest) s.fid = <RunA1 <Run (e.e) s.fid (e.st)> (e.rest) s.fid>;
+  (r (bf) (e.st)) (e.t) (e.e) (e.rest) s.fid = <RunA1 <Run (e.e) s.fid (e.st)> (e.rest) s.fid>;
+  (r s.v (e.st)) (e.t) (e.e) (e.rest) s.fid = <RunA1 <Run (e.t) s.fid (e.st)> (e.rest) s.fid>;
+}
+
+RunA1 {
+  (done (e.st)) (e.rest) s.fid = <Run (e.rest) s.fid (e.st)>;
+  (ret s.v (e.st)) (e.rest) s.fid = (ret s.v (e.st));
+}
+
+RunB {
+  (fid s.f (e.st)) (e.body) (e.rest) s.fid = <RunB2 <Run (e.body) s.f (e.st)> (e.rest) s.fid s.f>;
+}
+
+RunB2 {
+  (done (e.st)) (e.rest) s.fid s.f = <Run (e.rest) s.fid <Prune (e.st) s.f>>;
+  (ret s.v (e.st)) (e.rest) s.fid s.f = (ret s.v <Prune (e.st) s.f>);
+}
+
+Wh {
+  (e.c) (e.b) (e.rest) s.fid (e.st) = <Wh1 <Ex e.c s.fid (e.st)> (e.c) (e.b) (e.rest) s.fid>;
+}
+
+Wh1 {
+  (r (nl) (e.st)) (e.c) (e.b) (e.rest) s.fid = <Run (e.rest) s.fid (e.st)>;
+  (r (bf) (e.st)) (e.c) (e.b) (e.rest) s.fid = <Run (e.rest) s.fid (e.st)>;
+  (r s.v (e.st)) (e.c) (e.b) (e.rest) s.fid = <Wh2 <Run (e.b) s.fid (e.st)> (e.c) (e.b) (e.rest) s.fid>;
+}
+
+Wh2 {
+  (done (e.st)) (e.c) (e.b) (e.rest) s.fid = <Wh (e.c) (e.b) (e.rest) s.fid (e.st)>;
+  (ret s.v (e.st)) (e.c) (e.b) (e.rest) s.fid = (ret s.v (e.st));
+}
+
+* ================= классы =================
+Cls1 {
+  (r (clv s.cn s.cs (e.cms)) (e.st)) s.nm (e.ms) (e.rest) s.fid s.sl = <Cls3 (clv s.cn s.cs (e.cms)) s.nm (e.ms) (e.rest) s.fid (e.st)>;
+  (r s.v (e.st)) s.nm (e.ms) (e.rest) s.fid s.sl = <Ferr "Superclass must be a class." s.sl>;
+}
+
+* подкласс: кадр-обёртка с 'super' (как localEnvironment у jlox)
+Cls3 {
+  s.sv s.nm (e.ms) (e.rest) s.fid (e.st) = <Cls4 <NFr s.fid (e.st)> s.sv s.nm (e.ms) (e.rest) s.fid>;
+}
+
+Cls4 {
+  (fid s.sf (e.st2)) s.sv s.nm (e.ms) (e.rest) s.fid = <Cls5 (<MkM (e.ms) s.sf>) s.sv s.nm (e.rest) s.fid <Def 'super' s.sv s.sf <Def '<keep>' (nl) s.sf (e.st2)>>>;
+}
+
+Cls5 {
+  (e.mlist) s.sv s.nm (e.rest) s.fid (e.st) = <Run (e.rest) s.fid <Def s.nm (clv s.nm s.sv (e.mlist)) s.fid (e.st)>>;
+}
+
+* без суперкласса: методы замыкаются на текущий кадр
+Cls2 {
+  s.nm (e.ms) (e.rest) s.fid (e.st) = <Cls6 (<MkM (e.ms) s.fid>) s.nm (e.rest) s.fid (e.st)>;
+}
+
+Cls6 {
+  (e.mlist) s.nm (e.rest) s.fid (e.st) = <Run (e.rest) s.fid <Def s.nm (clv s.nm (nl) (e.mlist)) s.fid <Def '<keep>' (nl) s.fid (e.st)>>>;
+}
+
+MkM {
+  () s.mf = ;
+  ((sm s.mnm (e.ps) (e.bd)) e.rest) s.mf = (m s.mnm (fv s.mnm (e.ps) (e.bd) s.mf <IsInit s.mnm> <Ftick> ())) <MkM (e.rest) s.mf>;
+}
+
+IsInit {
+  'init' = #1;
+  s.x = #0;
+}
+
+FindM {
+  ((m s.nm s.fv) e.rest) s.nm = s.fv;
+  ((m s.f0 s.fv) e.rest) s.nm = <FindM (e.rest) s.nm>;
+  () s.nm = ();
+}
+
+FindMC {
+  (clv s.nm (nl) (e.ms)) s.m = <FindM (e.ms) s.m>;
+  (clv s.nm s.sup (e.ms)) s.m = <FindMC2 <FindM (e.ms) s.m> s.sup s.m>;
+}
+
+FindMC2 {
+  () s.sup s.m = <FindMC s.sup s.m>;
+  s.fv s.sup s.m = s.fv;
+}
+
+* ================= выражения: Ex -> (r val st) =================
+Ex {
+  (num s.v) s.fid (e.st) = (r (n s.v) (e.st));
+  (str s.t) s.fid (e.st) = (r (s s.t) (e.st));
+  (bt) s.fid (e.st) = (r (bt) (e.st));
+  (bf) s.fid (e.st) = (r (bf) (e.st));
+  (nl) s.fid (e.st) = (r (nl) (e.st));
+  (ev s.nm s.d s.ln) s.fid (e.st) = <LookUp s.nm s.d s.ln s.fid (e.st)>;
+  (asg s.nm s.d s.ln (e.v)) s.fid (e.st) = <Asg <Ex e.v s.fid (e.st)> s.nm s.d s.ln s.fid>;
+  (lg s.op (e.l) (e.r)) s.fid (e.st) = <Logi s.op <Ex e.l s.fid (e.st)> (e.r) s.fid>;
+  (bn s.op (e.l) (e.r) s.ln) s.fid (e.st) = <BinL <Ex e.l s.fid (e.st)> (e.r) s.op s.ln s.fid>;
+  (un s.op (e.r) s.ln) s.fid (e.st) = <UnR <Ex e.r s.fid (e.st)> s.op s.ln>;
+  (ca (e.cal) (e.args) s.ln) s.fid (e.st) = <Ca1 <Ex e.cal s.fid (e.st)> (e.args) s.ln s.fid>;
+  (gt (e.obj) s.nm s.ln) s.fid (e.st) = <Gt1 <Ex e.obj s.fid (e.st)> s.nm s.ln>;
+  (st (e.obj) s.nm (e.v) s.ln) s.fid (e.st) = <St1 <Ex e.obj s.fid (e.st)> s.nm (e.v) s.ln s.fid>;
+  (fn (e.ps) (e.bd)) s.fid (e.st) = (r (fv 'fn' (e.ps) (e.bd) s.fid #0 <Ftick> ()) <Def '<keep>' (nl) s.fid (e.st)>);
+  (th s.d s.ln) s.fid (e.st) = <LookUp 'this' s.d s.ln s.fid (e.st)>;
+  (su s.d s.nm s.ln) s.fid (e.st) = <Su1 <LookUp 'super' s.d s.ln s.fid (e.st)> s.nm s.ln s.fid <Fsub s.d #1>>;
+}
+
+* --- присваивание ---
+Asg {
+  (r s.v (e.st)) s.nm s.d s.ln s.fid = <Asg2 s.v s.nm s.d s.ln s.fid (e.st)>;
+}
+
+Asg2 {
+  s.v s.nm #-1 s.ln s.fid (stt s.nx (e.fr)) = <AsgX <GBind <GFrame (e.fr) #0> s.nm> s.v s.nm s.ln #0 (stt s.nx (e.fr))>;
+  s.v s.nm s.d s.ln s.fid (stt s.nx (e.fr)) = <AsgX <GBind <GFrame (e.fr) <Up (e.fr) s.fid s.d>> s.nm> s.v s.nm s.ln <Up (e.fr) s.fid s.d> (stt s.nx (e.fr))>;
+}
+
+AsgX {
+  (fnd s.old) s.v s.nm s.ln s.tf (e.st) = (r s.v <Set s.nm s.v s.tf (e.st)>);
+  (no) s.v s.nm s.ln s.tf (e.st) = <Ferr <Fcat "Undefined variable '" s.nm "'."> s.ln>;
+}
+
+* --- логические ---
+Logi {
+  'and' (r (nl) (e.st)) (e.r) s.fid = (r (nl) (e.st));
+  'and' (r (bf) (e.st)) (e.r) s.fid = (r (bf) (e.st));
+  'and' (r s.v (e.st)) (e.r) s.fid = <Ex e.r s.fid (e.st)>;
+  'or' (r (nl) (e.st)) (e.r) s.fid = <Ex e.r s.fid (e.st)>;
+  'or' (r (bf) (e.st)) (e.r) s.fid = <Ex e.r s.fid (e.st)>;
+  'or' (r s.v (e.st)) (e.r) s.fid = (r s.v (e.st));
+}
+
+* --- бинарные/унарные (левый, затем правый — поток состояния) ---
+BinL {
+  (r s.lv (e.st2)) (e.r) s.op s.ln s.fid = <BinR <Ex e.r s.fid (e.st2)> s.lv s.op s.ln>;
+}
+
+BinR {
+  (r s.rv (e.st3)) s.lv s.op s.ln = (r <BinOp s.op s.lv s.rv s.ln> (e.st3));
+}
+
+BinOp {
+  '+' (n s.a) (n s.b) s.ln = (n <Fadd s.a s.b>);
+  '+' (s s.a) (s s.b) s.ln = (s <Fcat s.a s.b>);
+  '+' s.a s.b s.ln = <Ferr "Operands must be two numbers or two strings." s.ln>;
+  '-' (n s.a) (n s.b) s.ln = (n <Fsub s.a s.b>);
+  '-' s.a s.b s.ln = <Ferr "Operands must be numbers." s.ln>;
+  '*' (n s.a) (n s.b) s.ln = (n <Fmul s.a s.b>);
+  '*' s.a s.b s.ln = <Ferr "Operands must be numbers." s.ln>;
+  '/' (n s.a) (n s.b) s.ln = (n <Fdiv s.a s.b>);
+  '/' s.a s.b s.ln = <Ferr "Operands must be numbers." s.ln>;
+  '>' (n s.a) (n s.b) s.ln = <Fgt s.a s.b>;
+  '>' s.a s.b s.ln = <Ferr "Operands must be numbers." s.ln>;
+  '>=' (n s.a) (n s.b) s.ln = <Fge s.a s.b>;
+  '>=' s.a s.b s.ln = <Ferr "Operands must be numbers." s.ln>;
+  '<' (n s.a) (n s.b) s.ln = <Fgt s.b s.a>;
+  '<' s.a s.b s.ln = <Ferr "Operands must be numbers." s.ln>;
+  '<=' (n s.a) (n s.b) s.ln = <Fge s.b s.a>;
+  '<=' s.a s.b s.ln = <Ferr "Operands must be numbers." s.ln>;
+  '==' s.a s.b s.ln = <Eqv s.a s.b>;
+  '!=' s.a s.b s.ln = <Neq <Eqv s.a s.b>>;
+}
+
+Neq {
+  (bt) = (bf);
+  (bf) = (bt);
+}
+
+Eqv {
+  (nl) (nl) = (bt);
+  (nl) s.b = (bf);
+  s.a (nl) = (bf);
+  (bt) (bt) = (bt);
+  (bf) (bf) = (bt);
+  (bt) (bf) = (bf);
+  (bf) (bt) = (bf);
+  (n s.a) (n s.b) = <Fjeq s.a s.b>;
+  (s s.a) (s s.a) = (bt);
+  (s s.a) (s s.b) = (bf);
+  (iv s.i (e.f1) s.c1) (iv s.i (e.f2) s.c2) = (bt);
+  (iv s.i (e.f1) s.c1) (iv s.j (e.f2) s.c2) = (bf);
+  s.a s.b = <Fdeep s.a s.b>;
+}
+
+UnR {
+  (r (n s.a) (e.st)) s.op s.ln = <UnR2 s.op s.a s.ln (e.st)>;
+  (r s.v (e.st)) s.op s.ln = <UnR3 s.op s.v s.ln (e.st)>;
+}
+
+UnR2 {
+  '-' s.a s.ln (e.st) = (r (n <Fmul #-1 s.a>) (e.st));
+  '!' s.a s.ln (e.st) = (r (bf) (e.st));
+}
+
+UnR3 {
+  '!' (nl) s.ln (e.st) = (r (bt) (e.st));
+  '!' (bf) s.ln (e.st) = (r (bt) (e.st));
+  '!' s.v s.ln (e.st) = (r (bf) (e.st));
+  '-' s.v s.ln (e.st) = <Ferr "Operand must be a number." s.ln>;
+}
+
+* --- вызовы ---
+Ca1 {
+  (r s.cv (e.st2)) (e.args) s.ln s.fid = <Ca2 <ExL (e.args) s.fid (e.st2)> s.cv s.ln>;
+}
+
+Ca2 {
+  (rl (e.vals) (e.st3)) s.cv s.ln = <Call s.cv (e.vals) s.ln (e.st3)>;
+}
+
+ExL {
+  () s.fid (e.st) = (rl () (e.st));
+  (s.first e.rest) s.fid (e.st) = <ExL1 <Ex s.first s.fid (e.st)> (e.rest) s.fid>;
+}
+
+ExL1 {
+  (r s.v (e.st2)) (e.rest) s.fid = <ExL2 <ExL (e.rest) s.fid (e.st2)> s.v>;
+}
+
+ExL2 {
+  (rl (e.vals) (e.st3)) s.v = (rl (s.v e.vals) (e.st3));
+}
+
+Call {
+  (fv s.nm (e.ps) (e.bd) s.cf s.ini s.u (e.rcv)) (e.vals) s.ln (e.st) = <CallF (e.ps) (e.bd) s.cf s.ini (e.vals) s.ln (e.rcv) (e.st)>;
+  (clv s.nm s.sup (e.ms)) (e.vals) s.ln (e.st) = <CallC s.nm s.sup (e.ms) (e.vals) s.ln (e.st)>;
+  s.v (e.vals) s.ln (e.st) = <Ferr "Can only call functions and classes." s.ln>;
+}
+
+CallF {
+  (e.ps) (e.bd) s.cf s.ini (e.vals) s.ln (e.rcv) (e.st) = <CallF2 <Fjeq <Cnt (e.ps)> <Cnt (e.vals)>> (e.ps) (e.bd) s.cf s.ini (e.vals) s.ln (e.rcv) (e.st)>;
+}
+
+CallF2 {
+  (bt) (e.ps) (e.bd) s.cf s.ini (e.vals) s.ln (e.rcv) (e.st) = <CallF3 <NFr s.cf (e.st)> (e.ps) (e.bd) s.ini (e.vals) (e.rcv) s.cf>;
+  (bf) (e.ps) (e.bd) s.cf s.ini (e.vals) s.ln (e.rcv) (e.st) = <Ferr <Fcat "Expected " <Fj2s <Cnt (e.ps)>> " arguments but got " <Fj2s <Cnt (e.vals)>> "."> s.ln>;
+}
+
+CallF3 {
+  (fid s.f (e.st2)) (e.ps) (e.bd) s.ini (e.vals) (s.rcv) s.cf = <CallF4 <Run (e.bd) s.f <Binds (e.ps) (e.vals) s.f <Def 'this' s.rcv s.f (e.st2)>>> s.ini s.cf s.f>;
+  (fid s.f (e.st2)) (e.ps) (e.bd) s.ini (e.vals) () s.cf = <CallF4 <Run (e.bd) s.f <Binds (e.ps) (e.vals) s.f (e.st2)>> s.ini s.cf s.f>;
+}
+
+CallF4 {
+  (ret s.v (e.st)) #0 s.cf s.f = (r s.v <Prune (e.st) s.f>);
+  (done (e.st)) #0 s.cf s.f = (r (nl) <Prune (e.st) s.f>);
+  (ret s.v (e.st)) #2 s.cf s.f = (r (n <Fclock>) <Prune (e.st) s.f>);
+  (done (e.st)) #2 s.cf s.f = (r (n <Fclock>) <Prune (e.st) s.f>);
+  (ret s.v (e.st)) #1 s.cf s.f = <PruneR <RetI (e.st) s.f> s.f>;
+  (done (e.st)) #1 s.cf s.f = <PruneR <RetI (e.st) s.f> s.f>;
+}
+
+RetI {
+  (stt s.nx (e.fr)) s.f = (r <ValOf <GBind <GFrame (e.fr) s.f> 'this'>> (stt s.nx (e.fr)));
+}
+
+ValOf {
+  (fnd s.v) = s.v;
+}
+
+Binds {
+  () () s.f (e.st) = (e.st);
+  (s.p e.ps) (s.v e.vals) s.f (e.st) = <Binds (e.ps) (e.vals) s.f <Def s.p s.v s.f (e.st)>>;
+}
+
+* конструктор: экземпляр = (iv id (flds) cls) — поля инлайн, кадр не нужен
+CallC {
+  s.nm s.sup (e.ms) (e.vals) s.ln (e.st) = <CallC3 <FindMC (clv s.nm s.sup (e.ms)) 'init'> (iv <Ftick> () (clv s.nm s.sup (e.ms))) (e.vals) s.ln (e.st)>;
+}
+
+CallC3 {
+  () s.inst (e.vals) s.ln (e.st) = <CallC5 <Fjeq <Cnt (e.vals)> #0> s.inst (e.vals) s.ln (e.st)>;
+  (fv s.mn (e.ps) (e.bd) s.cf s.ini s.u (e.rcv)) s.inst (e.vals) s.ln (e.st) = <CallF (e.ps) (e.bd) s.cf s.ini (e.vals) s.ln (s.inst) (e.st)>;
+}
+
+CallC5 {
+  (bt) s.inst (e.vals) s.ln (e.st) = (r s.inst (e.st));
+  (bf) s.inst (e.vals) s.ln (e.st) = <Ferr <Fcat "Expected 0 arguments but got " <Fj2s <Cnt (e.vals)>> "."> s.ln>;
+}
+
+* --- свойства (get) ---
+* Gt1-Gt3 передают УЗЕЛ iv (s.iv) без пересборки — мутация полей бьёт по оригиналу
+Gt1 {
+  (r s.iv (e.st)) s.nm s.ln = <Gt2 <IsIv s.iv> s.iv s.nm s.ln (e.st)>;
+  (r s.v (e.st)) s.nm s.ln = <Ferr "Only instances have properties." s.ln>;
+}
+
+Gt2 {
+  (bt) s.iv s.nm s.ln (e.st) = <Gt2b <GB1 <Flds s.iv> s.nm> s.iv s.nm s.ln (e.st)>;
+  (bf) s.iv s.nm s.ln (e.st) = <Ferr "Only instances have properties." s.ln>;
+}
+
+Gt2b {
+  (fnd s.v) s.iv s.nm s.ln (e.st) = (r s.v (e.st));
+  (no) s.iv s.nm s.ln (e.st) = <Gt3 <FindMC <ClsOf s.iv> s.nm> s.iv s.nm s.ln (e.st)>;
+}
+
+Gt3 {
+  () s.iv s.nm s.ln (e.st) = <Ferr <Fcat "Undefined property '" s.nm "'."> s.ln>;
+  (fv s.mn (e.ps) (e.bd) s.cf s.ini s.u (e.rcv)) s.iv s.nm s.ln (e.st) = (r (fv s.mn (e.ps) (e.bd) s.cf s.ini <Ftick> (s.iv)) (e.st));
+}
+
+Flds {
+  (iv s.i (e.flds) s.cls) = (e.flds);
+}
+
+ClsOf {
+  (iv s.i (e.flds) s.cls) = s.cls;
+}
+
+* --- поля (set) ---
+St1 {
+  (r s.iv (e.st2)) s.nm (e.v) s.ln s.fid = <St3 <IsIv s.iv> <Ex e.v s.fid (e.st2)> s.iv s.nm s.ln>;
+  (r s.v (e.st2)) s.nm (e.v) s.ln s.fid = <Ferr "Only instances have fields." s.ln>;
+}
+
+St3 {
+  (bt) (r s.val (e.st3)) s.iv s.nm s.ln = (r s.val <Fiset s.iv s.nm s.val (e.st3)>);
+  (bf) (r s.val (e.st3)) s.iv s.nm s.ln = <Ferr "Only instances have fields." s.ln>;
+}
+
+IsIv {
+  (iv s.i (e.flds) s.cls) = (bt);
+  s.x = (bf);
+}
+
+* --- super ---
+Su1 {
+  (r s.sv (e.st2)) s.nm s.ln s.fid s.dm = <Su2 s.sv <LookUp 'this' s.dm s.ln s.fid (e.st2)> s.nm s.ln>;
+}
+
+Su2 {
+  s.sv (r s.thv (e.st3)) s.nm s.ln = <Su3 <FindMC s.sv s.nm> s.thv s.nm s.ln (e.st3)>;
+}
+
+Su3 {
+  () s.thv s.nm s.ln (e.st) = <Ferr <Fcat "Undefined property '" s.nm "'."> s.ln>;
+  (fv s.mn (e.ps) (e.bd) s.cf s.ini s.u (e.rcv)) s.thv s.nm s.ln (e.st) = (r (fv s.mn (e.ps) (e.bd) s.cf s.ini <Ftick> (s.thv)) (e.st));
+}
+
+* ================= переменные и окружения =================
+LookUp {
+  s.nm #-1 s.ln s.fid (stt s.nx (e.fr)) = <Lk1 <GBind <GFrame (e.fr) #0> s.nm> s.nm s.ln (stt s.nx (e.fr))>;
+  s.nm s.d s.ln s.fid (stt s.nx (e.fr)) = <Lk1 <GBind <GFrame (e.fr) <Up (e.fr) s.fid s.d>> s.nm> s.nm s.ln (stt s.nx (e.fr))>;
+}
+
+Lk1 {
+  (fnd s.v) s.nm s.ln (e.st) = (r s.v (e.st));
+  (no) s.nm s.ln (e.st) = <Ferr <Fcat "Undefined variable '" s.nm "'."> s.ln>;
+}
+
+GFrame {
+  ((fr s.fid s.par (e.bd)) e.rest) s.fid = (fb s.par (e.bd));
+  ((fr s.f0 s.par (e.bd)) e.rest) s.fid = <GFrame (e.rest) s.fid>;
+  () s.fid = <Ferr <Fcat "GF-miss " <Fj2s s.fid>> #0>;
+}
+
+GFrame2 {
+  (stt s.nx (e.fr)) s.fid = <GFrame (e.fr) s.fid>;
+}
+
+Up {
+  (e.fr) s.fid #0 = s.fid;
+  (e.fr) s.fid s.d = <Up (e.fr) <Up1 <GFrame (e.fr) s.fid>> <Fsub s.d #1>>;
+}
+
+Up1 {
+  (fb s.par (e.bd)) = s.par;
+}
+
+Prune {
+  (stt s.nx ((fr s.f s.p (e.bd)) e.rest)) s.x = <Prune3 <Fge s.f s.x> (stt s.nx ((fr s.f s.p (e.bd)) e.rest)) s.x>;
+  (stt s.nx ()) s.x = (stt s.nx ());
+}
+
+Prune3 {
+  (bt) (stt s.nx ((fr s.f s.p (e.bd)) e.rest)) s.x = <Prune4 <HasK (e.bd)> (stt s.nx ((fr s.f s.p (e.bd)) e.rest)) s.x>;
+  (bf) s.st s.x = s.st;
+}
+
+Prune4 {
+  (bt) s.st s.x = s.st;
+  (bf) (stt s.nx ((fr s.f s.p (e.bd)) e.rest)) s.x = <Prune (stt s.nx (e.rest)) s.x>;
+}
+
+HasK {
+  ((bd '<keep>' (e.v)) e.r) = (bt);
+  (s.x e.r) = <HasK (e.r)>;
+  () = (bf);
+}
+
+PruneR {
+  (r s.v (e.st)) s.x = (r s.v <Prune (e.st) s.x>);
+}
+
+PRes {
+  (done (e.st)) s.x = (done <Prune (e.st) s.x>);
+  (ret s.v (e.st)) s.x = (ret s.v <Prune (e.st) s.x>);
+}
+
+GBind {
+  (fb s.par (e.bd)) s.nm = <GB1 (e.bd) s.nm>;
+}
+
+GB1 {
+  ((bd s.nm s.val) e.rest) s.nm = (fnd s.val);
+  ((bd s.f0 s.val) e.rest) s.nm = <GB1 (e.rest) s.nm>;
+  () s.nm = (no);
+}
+
+
+
+Def {
+  s.nm s.val s.fid (stt s.nx (e.fr)) = (stt s.nx (<DefF (e.fr) s.fid s.nm s.val>));
+}
+
+DefF {
+  ((fr s.fid s.par (e.bd)) e.rest) s.fid s.nm s.val = (fr s.fid s.par ((bd s.nm s.val) e.bd)) e.rest;
+  ((fr s.f0 s.par (e.bd)) e.rest) s.fid s.nm s.val = (fr s.f0 s.par (e.bd)) <DefF (e.rest) s.fid s.nm s.val>;
+}
+
+Set {
+  s.nm s.val s.fid (stt s.nx (e.fr)) = (stt s.nx (<SetF2 (e.fr) s.fid s.nm s.val>));
+}
+
+SetF2 {
+  ((fr s.fid s.par (e.bd)) e.rest) s.fid s.nm s.val = (fr s.fid s.par (<SetB (e.bd) s.nm s.val>)) e.rest;
+  ((fr s.f0 s.par (e.bd)) e.rest) s.fid s.nm s.val = (fr s.f0 s.par (e.bd)) <SetF2 (e.rest) s.fid s.nm s.val>;
+}
+
+SetB {
+  ((bd s.nm s.ov) e.rest) s.nm s.val = (bd s.nm s.val) e.rest;
+  (s.b e.rest) s.nm s.val = s.b <SetB (e.rest) s.nm s.val>;
+  () s.nm s.val = (bd s.nm s.val);
+}
+
+NFr {
+  s.fid (stt s.nx (e.fr)) = (fid s.nx (stt <Fadd s.nx #1> ((fr s.nx s.fid ()) e.fr)));
+}
+
+Cnt {
+  () = #0;
+  (s.a e.rest) = <Fadd #1 <Cnt (e.rest)>>;
+}
+
+* ================= печать значений =================
+Strfy {
+  (n s.v) = <Fj2s s.v>;
+  (s s.t) = s.t;
+  (nl) = 'nil';
+  (bt) = 'true';
+  (bf) = 'false';
+  (iv s.i (e.flds) (clv s.nm s.sup (e.ms))) = <Fcat s.nm " instance">;
+  (iv s.i (e.flds) s.cls) = "<instance>";
+  (clv s.nm s.sup (e.ms)) = s.nm;
+  (fv 'clock' (e.ps) (e.bd) s.f s.ini s.u (e.rcv)) = "<native fn>";
+  (fv s.nm (e.ps) (e.bd) s.f s.ini s.u (e.rcv)) = <Fcat "<fn " s.nm ">">;
+}
