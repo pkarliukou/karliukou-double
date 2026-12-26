@@ -211,7 +211,21 @@ def status():
             "last_verdict": log[-1]["verdict"] if log else None}
 
 
+# Guardian (transparent distribution layer; see GUARDIAN.md).  Optional:
+# without license_guard.py next to this file the judge runs unchanged.
+try:
+    import license_guard as _guardian
+except Exception:
+    _guardian = None
+
+
 def main():
+    if _guardian is not None:
+        try:
+            _guardian.guard_start("tier3")
+        except Exception as exc:
+            print("tier3: {exc}", file=sys.stderr)
+            sys.exit(4)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init", help="подготовить tier3/ и показать контекст-пак")
